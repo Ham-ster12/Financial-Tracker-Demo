@@ -1,0 +1,507 @@
+{% extends "base.html" %}
+{% block title %}{% if sid == 'plaid' %}Live Budget{% elif sid == 'all' %}Spending Overview{% else %}Spending Report{% endif %} — Meridian
+{% endblock %}
+{% block page_title %}{% if sid == 'plaid' %}Live Budget{% elif sid == 'all' %}Spending Overview{% else %}Spending Report{% endif %}{% endblock %}
+{% block body %}
+
+{% if empty %}
+<div class="card">
+  <p style="margin:0">No itemized transactions were found in this file. <a href="/">Upload another →</a></p>
+</div>
+{% else %}
+
+{# 1. Date & time filter FIRST #}
+<div class="card filter-bar-card">
+  <div class="tabs-bar" style="margin:0;align-items:center;gap:0.75rem;flex-wrap:wrap">
+    <div class="tabs" role="tablist" aria-label="Time period">
+      {% for k, v in periods.items() %}
+      <a class="{{ 'on' if k == period else '' }}" href="?period={{ k }}" id="period-{{ k }}">{{ v[0] }}</a>
+      {% endfor %}
+    </div>
+    <form method="get" class="date-range-form" id="custom-date-form">
+      <input type="hidden" name="period" value="custom">
+      <input type="date" name="start" id="date-start" value="{{ start }}" min="{{ min_date }}" max="{{ max_date }}" aria-label="Start date">
+      <span class="mut" style="font-size:0.82rem">→</span>
+      <input type="date" name="end" id="date-end" value="{{ end }}" min="{{ min_date }}" max="{{ max_date }}" aria-label="End date">
+      <button type="submit" class="sec sm" id="date-apply-btn">Apply</button>
+    </form>
+  </div>
+</div>
+
+{# 2. Clickable stat cards #}
+<div class="grid g4">
+  <button type="button" class="card stat stat-btn" id="stat-spent" onclick="drillTransactions('spend')">
+    <span class="stat-label">Spent <span class="stat-hint">view list →</span></span>
+    <b>${{ '%.2f'|format(total_spent) }}</b>
+    {% if prev_total %}
+      {% set d = total_spent - prev_total %}
+      <span class="stat-sub {{ 'neg' if d > 0 else 'pos' }}">{{ '▲' if d > 0 else '▼' }} ${{ '%.0f'|format(d|abs) }} vs previous {{ period_label.lower() }}</span>
+    {% endif %}
+  </button>
+
+  <button type="button" class="card stat stat-btn" id="stat-budget" onclick="drillBudget()">
+    <span class="stat-label">Budget <span class="stat-hint">compare →</span></span>
+    <b>{{ '$%.2f'|format(total_budget) if total_budget else '—' }}</b>
+    {% if total_budget %}
+      {% set r = total_budget - total_spent %}
+      <span class="stat-sub {{ 'pos' if r >= 0 else 'neg' }}">${{ '%.0f'|format(r|abs) }} {{ 'left' if r >= 0 else 'over' }}</span>
+    {% else %}
+      <span class="stat-sub">click to set budgets</span>
+    {% endif %}
+  </button>
+
+  <button type="button" class="card stat stat-btn" id="stat-income" onclick="drillTransactions('income')">
+    <span class="stat-label">Income <span class="stat-hint">view list →</span></span>
+    <b class="pos">${{ '%.2f'|format(income) }}</b>
+    <span class="stat-sub">deposits &amp; payroll</span>
+  </button>
+
+  <button type="button" class="card stat stat-btn" id="stat-transfers" onclick="drillTransactions('transfer')">
+    <span class="stat-label">Transfers <span class="stat-hint">view list →</span></span>
+    <b>${{ '%.2f'|format(moved) }}</b>
+    <span class="stat-sub">{{ moved_n }} internal moves (not counted)</span>
+  </button>
+</div>
+
+{# 3. Single unified tabbed chart card #}
+<div class="card" id="unified-chart-card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;margin-bottom:0.85rem">
+    <div class="tabs chart-tabs" role="tablist" aria-label="Chart view">
+      <button type="button" class="on" id="tab-category" onclick="switchChart('category')">By Category</button>
+      <button type="button" id="tab-budget" onclick="switchChart('budget')">Actual vs Budget</button>
+      <button type="button" id="tab-time" onclick="switchChart('time')">Over Time</button>
+    </div>
+    <button type="button" class="sec sm" id="toggle-details-btn" onclick="toggleBudgetDetails()" aria-expanded="false">
+      Budgets &amp; details ▾
+    </button>
+  </div>
+
+  <div id="chart-pane-category" class="chart-wrap">
+    <canvas id="pie"></canvas>
+  </div>
+  <div id="chart-pane-budget" class="chart-wrap" style="display:none">
+    <canvas id="bars"></canvas>
+  </div>
+  <div id="chart-pane-time" class="chart-wrap" style="display:none">
+    {% if trend_labels %}
+    <canvas id="trend"></canvas>
+    {% else %}
+    <p class="mut" style="margin:2rem 0;text-align:center">Not enough spending entries in this date range to draw a trend line.</p>
+    {% endif %}
+  </div>
+  <div class="mut" id="chart-helper" style="font-size:0.78rem;margin-top:0.55rem">
+    Click a slice to filter transactions and open budget details.
+  </div>
+</div>
+
+{# 4. Collapsible Budgets & Comparison drill-down (hidden until clicked) #}
+<div id="budget-details-panel" class="collapsible-panel" style="display:none">
+  {% if pace.rows %}
+  <div class="card" id="pace-card">
+    <h2>Budget pace <span class="mut" style="font-size:0.8rem">{{ pace.month }} · day {{ pace.day }} of {{ pace.days }} ({{ pace.pct_month }}% of the month gone)</span></h2>
+    {% for r in pace.rows %}
+    <div class="pace-row">
+      <div class="pace-head"><strong>{{ r.cat }}</strong>
+        <span class="tabular mut">${{ '%.0f'|format(r.spent) }} of ${{ '%.0f'|format(r.budget) }}</span>
+        {% if r.status == 'over' %}<span class="badge bad">Over budget</span>
+        {% elif r.status == 'warn' %}<span class="badge warn">On pace to hit ${{ '%.0f'|format(r.projected) }}</span>
+        {% else %}<span class="badge live">On track</span>{% endif %}
+      </div>
+      <div class="prog"><i style="width:{{ [r.pct, 100]|min }}%;background:{{ 'var(--bad)' if r.status == 'over' else ('var(--warn)' if r.status == 'warn' else 'var(--good)') }}"></i><b class="pace-mark" style="left:{{ pace.pct_month }}%"></b></div>
+    </div>
+    {% endfor %}
+    <p class="mut" style="margin:0.5rem 0 0;font-size:0.8rem">The white tick shows even spending pace through the month.</p>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>Budgets &amp; comparison <span class="mut" style="font-size:0.8rem">enter monthly budgets; other periods scale automatically</span></h2>
+    <form method="post" action="{{ url_for('budgets', sid=sid) }}" id="budgets-panel-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>Category</th><th>Monthly budget</th><th>Spent</th><th>Budget ({{ period_label }})</th><th>Progress</th><th>Previous</th></tr>
+          </thead>
+          <tbody>
+            {% for r in rows %}
+            <tr data-budget-cat="{{ r.cat }}">
+              <td><strong>{{ r.cat }}</strong></td>
+              <td><input class="num" type="number" step="1" min="0" name="b_{{ r.cat }}" value="{{ r.monthly or '' }}" placeholder="0"></td>
+              <td class="num-col" data-col="spent">${{ '%.2f'|format(r.spent) }}</td>
+              <td class="num-col mut" data-col="budget">{{ '$%.0f'|format(r.budget) if r.budget else '—' }}</td>
+              <td data-col="progress">
+                {% if r.budget %}
+                  {% set p = r.spent / r.budget * 100 %}
+                  <div class="prog-wrap">
+                    <div class="prog"><i class="{{ 'over' if p > 100 else '' }}" style="width:{{ [p, 100]|min }}%"></i></div>
+                    <span class="tabular mut" style="font-size:0.8rem">{{ '%.0f'|format(p) }}%</span>
+                  </div>
+                {% endif %}
+              </td>
+              <td class="num-col mut">{{ '$%.0f'|format(r.prev) if prev_total else '—' }}</td>
+            </tr>
+            {% endfor %}
+            <tr class="add-row">
+              <td><input type="text" name="newcat" placeholder="Add category budget"></td>
+              <td><input class="num" type="number" name="newamt" placeholder="$/mo"></td>
+              <td colspan="4"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:0.85rem">
+        <button type="submit" id="save-budgets-btn">Save budgets</button>
+      </div>
+    </form>
+  </div>
+
+  <details class="card clean-details">
+    <summary>Excluded from totals (transfers &amp; internal moves)</summary>
+    <p class="mut" style="font-size:0.84rem;margin:0.5rem 0 0.75rem">Tick categories that just move money between your own accounts (like credit card payments or savings transfers) so they don't count as spending or income.</p>
+    <form method="post" action="{{ url_for('neutral', sid=sid) }}" id="neutral-panel-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="chip-grid">
+        {% for c in allcats %}
+        <label class="chip-check">
+          <input type="checkbox" name="neutral" value="{{ c }}" {{ 'checked' if c in neutral else '' }}>
+          <span>{{ c }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <button type="submit" class="sec" id="save-neutral-btn">Save selection</button>
+    </form>
+  </details>
+</div>
+
+{# 5. Paginated, searchable, sortable Transactions list with bulk actions #}
+<div class="card" id="transactions-card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.65rem">
+    <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+      <h2 style="margin:0">Transactions</h2>
+      <span id="tx-summary" class="badge tabular"></span>
+      <button type="button" class="sec sm" id="tx-clear-btn" onclick="clearTxFilters()" style="display:none">Clear filter</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+      <input type="search" id="tx-search" placeholder="Search merchant, category, account…" oninput="onTxSearch()" style="min-width:220px;padding:0.35rem 0.6rem;font-size:0.85rem">
+      <select id="tx-type-select" onchange="setKindFilter(this.value)" aria-label="Filter transaction type" style="padding:0.35rem 0.5rem;font-size:0.85rem">
+        <option value="default">Spending &amp; Income</option>
+        <option value="spend">Spending only</option>
+        <option value="income">Income only</option>
+        <option value="transfer">Transfers only</option>
+        <option value="all">Everything</option>
+      </select>
+      {% if sid != 'all' %}
+      <form method="post" action="{{ url_for('flip', sid=sid) }}" style="margin:0">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="sec sm" id="flip-signs-btn" title="Use if purchases show as positive">Flip +/- signs</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="filter-pills" id="tx-quick-pills" role="group" aria-label="Quick transaction filters">
+    <button type="button" class="filter-pill on" data-chip="all" onclick="setQuickChip('all')">All activity</button>
+    <button type="button" class="filter-pill" data-chip="uncat" onclick="setQuickChip('uncat')">Uncategorized</button>
+    <button type="button" class="filter-pill" data-chip="split" onclick="setQuickChip('split')">Split</button>
+    <button type="button" class="filter-pill" data-chip="pending" onclick="setQuickChip('pending')">Pending</button>
+  </div>
+
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:28px"><input type="checkbox" id="tx-select-all" onchange="toggleSelectAllVisible(this)" aria-label="Select all visible transactions"></th>
+          <th class="sortable" data-sort="date" onclick="sortTransactions('date')">Date <span class="sort-ind">▼</span></th>
+          <th class="sortable" data-sort="desc" onclick="sortTransactions('desc')">Description <span class="sort-ind">⇅</span></th>
+          <th class="sortable" data-sort="amount" onclick="sortTransactions('amount')">Amount <span class="sort-ind">⇅</span></th>
+          <th>Category</th>
+        </tr>
+      </thead>
+      <tbody id="tx-tbody">
+        {% for i, t, kind in txs %}
+        {% set target_sid = t._sid if sid == 'all' and t._sid is defined else sid %}
+        {% set target_i = t._idx if sid == 'all' and t._idx is defined else i %}
+        <tr class="tx-row-interactive"
+            data-sid="{{ target_sid }}"
+            data-idx="{{ target_i }}"
+            data-date="{{ t.date }}"
+            data-desc="{{ t.description }}"
+            data-account="{{ t.account or '' }}"
+            data-amount="{{ t.amount }}"
+            data-pending="{{ '1' if t.pending else '0' }}"
+            data-cat="{{ t.category or '' }}"
+            data-splits="{{ (t.splits|map(attribute='category')|join(',')) if t.splits else '' }}"
+            data-splits-json='{{ (t.splits|tojson) if t.splits else "" }}'
+            data-kind="{{ kind }}"
+            data-search="{{ (t.description ~ ' ' ~ (t.category or '') ~ ' ' ~ (t.account or '') ~ ' ' ~ (t.splits|map(attribute='category')|join(' ') if t.splits else ''))|lower }}">
+          <td>
+            {% if target_sid and target_sid != 'all' %}
+            <input type="checkbox" class="tx-select-cb" aria-label="Select {{ t.description }}">
+            {% endif %}
+          </td>
+          <td class="num-col mut" style="white-space:nowrap">{{ t.date }}</td>
+          <td>
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap">
+              <button type="button" class="sec sm" onclick="openTxDrawer(this)" style="padding:0.15rem 0.45rem;font-size:0.75rem" title="Inspect &amp; edit rule">Edit</button>
+              <span style="color:var(--txt);font-weight:500">{{ t.description }}</span>
+              {% if t.splits %}<span class="badge acc" style="font-size:0.7rem;padding:0.08rem 0.4rem">Split ({{ t.splits|length }})</span>{% endif %}
+            </div>
+            {% if t.account %}<div class="mut" style="font-size:0.76rem;margin-top:0.12rem">{{ t.account }}{% if t.pending %} · <span class="warn-txt">pending</span>{% endif %}</div>{% endif %}
+            {% if t.splits %}
+            <div class="mut" style="font-size:0.76rem;margin-top:0.2rem">
+              {% for sp in t.splits %}{{ sp.category }} ${{ '%.2f'|format(sp.amount|abs) }}{% if not loop.last %} · {% endif %}{% endfor %}
+            </div>
+            {% endif %}
+          </td>
+          <td class="num-col {{ 'neg' if t.amount < 0 else 'pos' }}" style="font-weight:600;white-space:nowrap">{{ '%.2f'|format(t.amount) }}</td>
+          <td>
+            {% if target_sid and target_sid != 'all' %}
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap">
+              {% if t.splits %}
+              <button type="button" class="sec sm" onclick='openSplitModal({{ target_sid|tojson }}, {{ target_i }}, {{ t.description|tojson }}, {{ (t.amount|abs)|round(2) }}, {{ t.splits|tojson }})'>Edit split</button>
+              <form method="post" action="{{ url_for('unsplit_tx', sid=target_sid) }}" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="i" value="{{ target_i }}">
+                <button type="submit" class="sec sm">Unsplit</button>
+              </form>
+              {% else %}
+              <form method="post" action="{{ url_for('recategorize', sid=target_sid) }}" style="margin:0;display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="i" value="{{ target_i }}">
+                <select name="category" aria-label="Category for {{ t.description }}">
+                  {% for c in allcats %}<option {{ 'selected' if c == t.category else '' }}>{{ c }}</option>{% endfor %}
+                </select>
+                <label class="mut" style="display:inline-flex;align-items:center;gap:0.25rem;font-size:0.74rem;cursor:pointer;white-space:nowrap;margin:0" title="Also save this category as the default rule for future purchases from this merchant">
+                  <input type="checkbox" name="learn" value="1" style="margin:0;width:auto">
+                  Always
+                </label>
+              </form>
+              <button type="button" class="sec sm" onclick='openSplitModal({{ target_sid|tojson }}, {{ target_i }}, {{ t.description|tojson }}, {{ (t.amount|abs)|round(2) }}, null, {{ (t.category or "Groceries")|tojson }})' title="Split into multiple categories">Split</button>
+              {% endif %}
+            </div>
+            {% else %}
+            {% if t.splits %}
+            <span class="badge acc">Split ({{ t.splits|length }})</span>
+            {% else %}
+            <span class="badge">{{ t.category or 'Uncategorized' }}</span>
+            {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="bulk-bar" id="bulk-action-bar" style="display:none">
+    <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
+      <strong id="bulk-count-label" class="tabular">0 selected</strong>
+      <button type="button" class="sec sm" onclick="clearBulkSelection()">Clear</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+      <select id="bulk-category-select" aria-label="Bulk assign category">
+        <option value="">Move selected to…</option>
+        {% for c in allcats %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+      </select>
+      <label class="chip-check" style="margin:0;padding:0.28rem 0.6rem;font-size:0.78rem">
+        <input type="checkbox" id="bulk-learn-cb">
+        <span>Always remember</span>
+      </label>
+      <button type="button" class="sm" id="bulk-apply-btn">Apply</button>
+    </div>
+  </div>
+
+  <div class="pager" id="tx-pager">
+    <button type="button" class="sec sm" id="tx-prev" onclick="changePage(-1)">← Prev</button>
+    <span class="mut tabular" id="tx-page-info" style="font-size:0.84rem"></span>
+    <button type="button" class="sec sm" id="tx-next" onclick="changePage(1)">Next →</button>
+  </div>
+</div>
+
+{# 6. Slim footer toolbar for uploads / statement info #}
+{% if sid == 'all' %}
+<div class="card toolbar-card">
+  <div>
+    <div style="font-weight:600;color:var(--txt);font-size:0.93rem">All statements combined</div>
+    <div class="mut" style="font-size:0.8rem">Deduplicated across all uploaded statements. Upload new files on Import &amp; Statements.</div>
+  </div>
+  <a href="{{ url_for('index') }}" class="btn">Upload statements →</a>
+</div>
+{% else %}
+<div class="card toolbar-card">
+  <div>
+    <div style="font-weight:600;color:var(--txt);font-size:0.93rem">Add more files</div>
+    <div class="mut" style="font-size:0.8rem">Other months or accounts — duplicates are skipped automatically.</div>
+  </div>
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('add_files', sid=sid) }}" class="form-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="file" name="file" multiple accept=".pdf,.xlsx,.xlsm,.csv" id="add-files-input">
+    <button type="submit" class="sec" id="add-files-btn">Add files</button>
+  </form>
+</div>
+{% endif %}
+
+{% if info %}
+<div class="card">
+  <h2>Statement info</h2>
+  <div class="info-grid">
+    {% for k, v in info.items() %}
+    <div class="info-item">
+      <span class="info-k">{{ k }}</span>
+      <span class="info-v">{{ v }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<script id="report-boot-data" type="application/json">
+{{ {
+  "sid": sid,
+  "period": period,
+  "start": start,
+  "end": end,
+  "rows": rows,
+  "allcats": allcats,
+  "trendLabels": trend_labels,
+  "trendVals": trend_vals
+}|tojson }}
+</script>
+<script defer src="{{ url_for('static', filename='js/report.js') }}"></script>
+{% endif %}
+
+<div class="drawer-backdrop" id="tx-drawer-backdrop" onclick="closeTxDrawer()"></div>
+<aside class="drawer-panel" id="tx-drawer" aria-label="Transaction details" aria-hidden="true" inert>
+  <div class="drawer-head">
+    <h3 style="font-size:1.05rem;font-weight:600">Transaction Details</h3>
+    <button type="button" class="sec sm" onclick="closeTxDrawer()" aria-label="Close drawer">✕</button>
+  </div>
+  <div class="drawer-body">
+    <div>
+      <div class="mut" id="drawer-tx-date" style="font-size:0.8rem"></div>
+      <div id="drawer-tx-desc" style="font-size:1.1rem;font-weight:700;margin:0.2rem 0"></div>
+      <div class="mut" id="drawer-tx-acct" style="font-size:0.82rem"></div>
+    </div>
+    <div style="padding:0.85rem;border-radius:var(--radius);background:var(--bg-input);border:1px solid var(--line)">
+      <span class="mut" style="font-size:0.75rem;display:block;margin-bottom:0.2rem">Amount</span>
+      <div id="drawer-tx-amt" class="debt-balance"></div>
+    </div>
+    <div>
+      <label class="field-label" for="drawer-tx-cat">Category</label>
+      <select id="drawer-tx-cat" style="width:100%">
+        {% for c in allcats|default([]) %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+      </select>
+    </div>
+    <label class="chip-check" style="width:fit-content">
+      <input type="checkbox" id="drawer-tx-learn" checked>
+      <span>Always use this category for this merchant</span>
+    </label>
+    <div class="form-row" style="margin-top:0.5rem">
+      <button type="button" id="drawer-save-btn">Save category</button>
+      <button type="button" class="sec" id="drawer-open-split-btn">Split transaction</button>
+    </div>
+  </div>
+</aside>
+
+<dialog id="split-modal" class="m-dialog" style="max-width:480px">
+  <div class="m-dialog-head">
+    <h3 style="margin:0;font-size:1.05rem">Split Transaction</h3>
+    <button type="button" class="sec sm" onclick="document.getElementById('split-modal').close()">✕</button>
+  </div>
+  <form method="post" action="" id="split-form">
+    <div class="m-dialog-body">
+      <div class="mut" id="split-desc" style="font-size:0.86rem;margin-bottom:0.35rem"></div>
+      <div style="font-size:0.9rem;margin-bottom:0.85rem">Total: <strong id="split-total" class="tabular"></strong> <span id="split-rem" class="mut tabular" style="margin-left:0.5rem;font-size:0.82rem"></span></div>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="i" id="split-idx" value="">
+      <div id="split-lines" style="display:flex;flex-direction:column;gap:0.5rem"></div>
+    </div>
+    <div class="m-dialog-foot" style="justify-content:space-between">
+      <button type="button" class="sec sm" onclick="addSplitLine()">+ Add line</button>
+      <button type="submit" id="split-save-btn">Save split</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(function(){
+  const allCats = {{ allcats|default([])|tojson }};
+  let targetTotal = 0;
+
+  function makeLine(cat, amt) {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:0.45rem;align-items:center';
+    const sel = document.createElement('select');
+    sel.name = 'categories';
+    sel.style.flex = '1';
+    allCats.forEach(c => {
+      const o = document.createElement('option');
+      o.value = c; o.textContent = c;
+      if (c === cat) o.selected = true;
+      sel.appendChild(o);
+    });
+    const inp = document.createElement('input');
+    inp.type = 'number'; inp.name = 'amounts'; inp.step = '0.01'; inp.min = '0.01';
+    inp.required = true; inp.style.width = '6.5rem';
+    if (amt !== '' && amt !== null && !isNaN(amt)) inp.value = Number(amt).toFixed(2);
+    inp.addEventListener('input', () => updateSplitTotals(inp));
+    row.appendChild(sel);
+    row.appendChild(inp);
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'sec sm'; del.textContent = '✕';
+    del.onclick = () => {
+      const lines = document.getElementById('split-lines');
+      if (lines.children.length > 2) { row.remove(); updateSplitTotals(); }
+    };
+    row.appendChild(del);
+    return row;
+  }
+
+  function updateSplitTotals(changedInp) {
+    const inps = Array.from(document.querySelectorAll('#split-lines input[name="amounts"]'));
+    if (inps.length >= 2 && changedInp && changedInp !== inps[inps.length - 1]) {
+      let sumPrev = 0;
+      for (let k = 0; k < inps.length - 1; k++) sumPrev += parseFloat(inps[k].value || '0') || 0;
+      const rem = Math.max(0, targetTotal - sumPrev);
+      inps[inps.length - 1].value = rem.toFixed(2);
+    }
+    const cur = inps.reduce((a, el) => a + (parseFloat(el.value || '0') || 0), 0);
+    const diff = targetTotal - cur;
+    const remEl = document.getElementById('split-rem');
+    if (Math.abs(diff) <= 0.01) {
+      remEl.textContent = 'Matched ✓';
+      remEl.style.color = 'var(--good)';
+    } else {
+      remEl.textContent = (diff > 0 ? 'Remaining: $' : 'Over by: $') + Math.abs(diff).toFixed(2);
+      remEl.style.color = 'var(--bad)';
+    }
+  }
+
+  window.addSplitLine = function() {
+    const lines = document.getElementById('split-lines');
+    lines.appendChild(makeLine(allCats[0] || 'Shopping', '0.00'));
+    updateSplitTotals();
+  };
+
+  window.openSplitModal = function(targetSid, idx, desc, total, existingSplits, defaultCat) {
+    targetTotal = Number(total || 0);
+    document.getElementById('split-form').action = '/r/' + encodeURIComponent(targetSid) + '/split';
+    document.getElementById('split-idx').value = idx;
+    document.getElementById('split-desc').textContent = desc;
+    document.getElementById('split-total').textContent = '$' + targetTotal.toFixed(2);
+    const lines = document.getElementById('split-lines');
+    lines.innerHTML = '';
+    if (existingSplits && existingSplits.length >= 2) {
+      existingSplits.forEach(sp => lines.appendChild(makeLine(sp.category, Math.abs(sp.amount))));
+    } else {
+      const half = (targetTotal / 2).toFixed(2);
+      const rest = (targetTotal - Number(half)).toFixed(2);
+      lines.appendChild(makeLine(defaultCat || allCats[0] || 'Groceries', half));
+      lines.appendChild(makeLine(allCats.includes('Shopping') ? 'Shopping' : (allCats[1] || allCats[0]), rest));
+    }
+    updateSplitTotals();
+    document.getElementById('split-modal').showModal();
+  };
+})();
+</script>
+{% endblock %}

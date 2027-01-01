@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Two-Factor Verification — Meridian{% endblock %}
+{% block auth_body %}
+<div class="card auth-box">
+  <h1>Two-factor check</h1>
+  <p class="mut" style="font-size:0.88rem;margin:0 0 0.75rem">Enter the 6-digit code from your authenticator app (like Apple Passwords, 1Password, Bitwarden, or Google Authenticator), or use one of your backup recovery codes.</p>
+  <form method="post" action="/login/2fa">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="twofa-code">6-digit code or recovery code</label>
+    <input type="text" id="twofa-code" name="code" required autofocus autocomplete="one-time-code" placeholder="123456 or ABCD-EFGH">
+    <button type="submit" id="twofa-submit">Verify &amp; sign in</button>
+  </form>
+  <p class="mut" style="font-size:0.82rem;margin:0.85rem 0 0;text-align:center">
+    <a href="/login">← Back to sign in</a>
+  </p>
+</div>
+{% endblock %}

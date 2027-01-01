@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% block title %}Account &amp; Settings — Meridian{% endblock %}
+{% block page_title %}Account &amp; Settings{% endblock %}
+{% block body %}
+
+<div class="card">
+  <h2>Profile Picture</h2>
+  <div class="avatar-row">
+    <img src="{{ url_for('avatar') }}" alt="{{ session.user }} profile picture" class="pfp-img pfp-xl" id="avatar-preview">
+    <div style="flex:1;min-width:240px">
+      <p class="mut" style="font-size:0.86rem;margin:0 0 0.6rem">Customize the avatar shown in the top-right bar. Stored encrypted inside <code>data/avatar.json</code> (PNG, JPG, WEBP or GIF, max 2 MB).</p>
+      <div class="form-row">
+        <form method="post" action="/account" enctype="multipart/form-data" class="form-row" style="margin:0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="avatar">
+          <input type="file" name="avatar" accept=".png,.jpg,.jpeg,.webp,.gif" id="avatar-file-input">
+          <button type="submit" id="avatar-upload-btn">Upload photo</button>
+        </form>
+        {% if has_custom_avatar %}
+        <form method="post" action="/account" style="margin:0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="avatar">
+          <input type="hidden" name="reset" value="1">
+          <button type="submit" class="sec" id="avatar-reset-btn">Reset to default</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if not demo_mode %}
+{% if not public_site_mode and lan_url %}
+<div class="grid g2">
+  <div class="card">
+    <h2>Phone &amp; LAN Access</h2>
+    <p class="mut" style="font-size:0.87rem;margin:0 0 0.65rem">Open this address on your phone while connected to the same home Wi-Fi:</p>
+    <div class="form-row">
+      <code id="lan-url-text" style="font-size:0.95rem;padding:0.38rem 0.65rem">{{ lan_url }}</code>
+      <button type="button" class="sec sm" id="copy-lan-btn" onclick="copyLanUrl()">Copy URL</button>
+    </div>
+    <p class="mut" style="font-size:0.8rem;margin:0.65rem 0 0">On Windows, allow Python on <b>Private networks</b> if Windows Defender Firewall prompts. Avoid public Wi-Fi.</p>
+  </div>
+
+  <div class="card">
+    <h2>Data Encryption at Rest</h2>
+    <p class="mut" style="font-size:0.87rem;margin:0">
+      Every JSON file under <code>data/</code> (transactions, balances, budgets, category rules, login, avatar, and Plaid tokens) is encrypted on disk with Fernet (<code>AES-128-CBC + HMAC-SHA256</code>).
+    </p>
+    <div style="margin-top:0.65rem;font-size:0.82rem">
+      <span class="mut">Key location:</span> <code>{{ key_location }}</code>
+    </div>
+    <p class="mut" style="font-size:0.78rem;margin:0.5rem 0 0">Back up this key before moving PCs (or set <code>APP_SECRET_KEY</code>).</p>
+  </div>
+</div>
+{% endif %}
+
+{% if plaid_enabled %}
+<div class="card">
+  <h2>Plaid API Keys
+    {% if creds.configured %}<span class="badge {{ 'prod' if creds.env == 'production' else 'live' }}">{{ creds.env|capitalize }} · Connected</span>{% else %}<span class="badge warn">Not configured</span>{% endif %}
+  </h2>
+  <p class="mut" style="font-size:0.87rem;margin:-0.25rem 0 0.9rem">
+    1. Create a free account at <a href="https://dashboard.plaid.com/signup" target="_blank" rel="noopener">dashboard.plaid.com/signup</a> (new US/CA teams get a free <b>Trial plan</b>: up to <b>10 real bank logins</b>, OAuth ready immediately).<br>
+    2. Copy your <code>client_id</code> and matching <code>secret</code> from <b>Developers → Keys</b> (your secret is encrypted on disk).<br>
+    3. Leave <b>Redirect URI</b> blank for standard desktop/phone browsers — OAuth banks open in a pop-up or new tab.
+  </p>
+  {% if creds.from_env %}
+  <p class="mut" style="font-size:0.84rem;margin:0 0 0.75rem">Note: <code>PLAID_CLIENT_ID</code> and <code>PLAID_SECRET</code> environment variables are currently set and override the saved values below.</p>
+  {% endif %}
+  <form method="post" action="/account">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="plaid">
+    <div class="field-stack">
+      <div>
+        <label class="field-label" for="plaid-env">Environment</label>
+        <select name="env" id="plaid-env" style="width:100%">
+          <option value="sandbox" {{ 'selected' if creds.env == 'sandbox' else '' }}>Sandbox (fake test banks)</option>
+          <option value="production" {{ 'selected' if creds.env == 'production' else '' }}>Production / Free Trial (real banks)</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-label" for="plaid-client-id">Client ID</label>
+        <input type="text" name="client_id" id="plaid-client-id" value="{{ creds.client_id }}" placeholder="Plaid client_id" style="width:100%" autocomplete="off">
+      </div>
+      <div>
+        <label class="field-label" for="plaid-secret">Secret</label>
+        <input type="password" name="secret" id="plaid-secret" data-pw-toggle placeholder="{{ '•••••••• (saved — leave blank to keep)' if creds.has_saved_secret else 'Plaid secret' }}" style="width:100%" autocomplete="new-password">
+      </div>
+      <div>
+        <label class="field-label" for="plaid-redirect">Optional Redirect URI <span class="mut">(only for HTTPS/mobile webview OAuth)</span></label>
+        <input type="text" name="redirect_uri" id="plaid-redirect" value="{{ creds.redirect_uri }}" placeholder="https://your-host/plaid/oauth" style="width:100%" autocomplete="off">
+      </div>
+    </div>
+    <div style="margin-top:0.95rem"><button type="submit" id="save-plaid-btn">Save Plaid settings</button></div>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Change Password</h2>
+  <form method="post" action="/account" class="field-stack" style="max-width:380px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="password">
+    <div>
+      <label class="field-label" for="cur-pw">Current password</label>
+      <input type="password" id="cur-pw" name="current_password" data-pw-toggle required style="width:100%">
+    </div>
+    <div>
+      <label class="field-label" for="new-pw">New password (min 8 characters)</label>
+      <input type="password" id="new-pw" name="new_password" data-pw-toggle data-pw-strength minlength="8" required style="width:100%">
+    </div>
+    <div>
+      <label class="field-label" for="cfm-pw">Confirm new password</label>
+      <input type="password" id="cfm-pw" name="confirm_password" data-pw-toggle minlength="8" required style="width:100%">
+    </div>
+    <div><button type="submit" id="update-pw-btn">Update password</button></div>
+  </form>
+</div>
+
+<div class="card" id="twofa-card">
+  <h2>Two-Factor Authentication
+    {% if twofa_enabled %}<span class="badge live">On</span>{% else %}<span class="badge warn">Optional · Off</span>{% endif %}
+  </h2>
+
+  <div style="margin:0 0 0.9rem;padding:0.75rem 0.9rem;border-radius:10px;background:rgba(82,173,140,0.08);border:1px solid rgba(82,173,140,0.28);font-size:0.86rem;line-height:1.48;color:var(--txt-sec)">
+    <strong style="color:var(--good)">Why we recommend this:</strong> Your financial information is important to us. Because this app holds your banking details, turning on two-factor authentication is a simple, smart way to stop unauthorized access — even if someone guesses your password. No email or phone number is needed.
+  </div>
+
+  {% if twofa_new_codes %}
+  <div style="margin:0 0 1rem;padding:0.85rem;border-radius:10px;background:rgba(207,160,84,0.10);border:1px solid rgba(207,160,84,0.38)">
+    <div style="font-weight:600;margin-bottom:0.3rem;color:var(--txt)">Save your 8 backup recovery codes now</div>
+    <p class="mut" style="font-size:0.82rem;margin:0 0 0.6rem">Each code works once if you ever lose access to your phone or password manager. They will not be shown again.</p>
+    <div id="recovery-codes-box" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:0.4rem;font-family:monospace;font-size:0.9rem;margin-bottom:0.65rem">
+      {% for rc in twofa_new_codes %}<code style="padding:0.35rem 0.5rem;text-align:center">{{ rc }}</code>{% endfor %}
+    </div>
+    <button type="button" class="sec sm" onclick="copyRecoveryCodes(this)">Copy all codes</button>
+  </div>
+  {% endif %}
+
+  {% if twofa_enabled %}
+    <p class="mut" style="font-size:0.86rem;margin:0 0 0.85rem">
+      Protected with an authenticator app. Backup recovery codes remaining: <strong class="tabular">{{ twofa_recovery_left }}</strong>.
+    </p>
+    <form method="post" action="/account" class="field-stack" style="max-width:340px">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="2fa_disable">
+      <div>
+        <label class="field-label" for="twofa-disable-pw">Current password to turn off</label>
+        <input type="password" id="twofa-disable-pw" name="current_password" data-pw-toggle required style="width:100%">
+      </div>
+      <div><button type="submit" class="sec" id="twofa-disable-btn">Turn off 2FA</button></div>
+    </form>
+  {% elif twofa_pending_secret %}
+    <div style="display:flex;flex-wrap:wrap;gap:1.1rem;align-items:flex-start">
+      <img src="{{ twofa_qr_uri }}" alt="QR code for authenticator app" id="twofa-qr" style="width:170px;height:170px;border-radius:10px;border:1px solid var(--line);background:#eaedf3">
+      <div style="flex:1;min-width:240px">
+        <p class="mut" style="font-size:0.86rem;margin:0 0 0.55rem">
+          1. Scan this QR code with <b>Apple Passwords</b>, <b>1Password</b>, <b>Bitwarden</b>, or <b>Google Authenticator</b>.<br>
+          2. Or paste this setup key manually: <code id="twofa-secret-text" style="user-select:all">{{ twofa_pending_secret }}</code>
+        </p>
+        <form method="post" action="/account" class="form-row" style="margin:0.65rem 0 0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="2fa_confirm">
+          <input type="text" name="code" id="twofa-confirm-code" placeholder="Enter 6-digit code" autocomplete="one-time-code" required style="max-width:190px">
+          <button type="submit" id="twofa-confirm-btn">Turn on 2FA</button>
+        </form>
+        <form method="post" action="/account" style="margin:0.5rem 0 0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="2fa_cancel">
+          <button type="submit" class="sec sm">Cancel</button>
+        </form>
+      </div>
+    </div>
+  {% else %}
+    <p class="mut" style="font-size:0.86rem;margin:0 0 0.85rem">
+      Works with Apple Passwords, 1Password, Bitwarden, and Google Authenticator — and syncs automatically across your devices through your password manager.
+    </p>
+    <form method="post" action="/account" style="margin:0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="2fa_start">
+      <button type="submit" id="twofa-start-btn">Set up two-factor auth</button>
+    </form>
+  {% endif %}
+</div>
+<script>
+function copyRecoveryCodes(btn) {
+  const box = document.getElementById('recovery-codes-box');
+  if (!box) return;
+  const text = Array.from(box.querySelectorAll('code')).map(el => el.textContent.trim()).join('\n');
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = 'Copied!';
+    if (window.Meridian) window.Meridian.toast('Recovery codes copied to clipboard.');
+    setTimeout(() => { btn.textContent = 'Copy all codes'; }, 1600);
+  }).catch(() => {
+    btn.textContent = 'Select & copy manually';
+  });
+}
+</script>
+{% else %}
+<div class="card">
+  <h2>Public Demo Mode</h2>
+  <p class="mut" style="font-size:0.87rem;margin:0">
+    Bank connections (Plaid), password changes, and local environment settings are permanently disabled in this demo.
+  </p>
+</div>
+{% endif %}
+
+<script>
+document.getElementById('avatar-file-input')?.addEventListener('change', (e) => {
+  const file = e.target.files && e.target.files[0];
+  const img = document.getElementById('avatar-preview');
+  if (file && img && file.type.startsWith('image/')) {
+    img.src = URL.createObjectURL(file);
+  }
+});
+function copyLanUrl() {
+  const txt = document.getElementById('lan-url-text').textContent.trim();
+  const btn = document.getElementById('copy-lan-btn');
+  navigator.clipboard.writeText(txt).then(() => {
+    btn.textContent = 'Copied!';
+    if (window.Meridian) window.Meridian.toast('LAN URL copied.');
+    setTimeout(() => { btn.textContent = 'Copy URL'; }, 1600);
+  }).catch(() => {
+    btn.textContent = 'Select & copy';
+  });
+}
+</script>
+{% endblock %}

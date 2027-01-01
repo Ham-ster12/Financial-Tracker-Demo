@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Sign up — Meridian{% endblock %}
+{% block auth_body %}
+<div class="card auth-box">
+  <h1>Create your account</h1>
+  <p class="mut" style="font-size:0.88rem;margin:0 0 0.5rem">Your statements and budgets are stored in an isolated, encrypted ledger just for you.</p>
+  <form method="post" action="/signup">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="signup-username">Username</label>
+    <input type="text" id="signup-username" name="username" value="{{ username }}" minlength="2" required autofocus autocomplete="username">
+    <label for="signup-password">Password (at least 8 characters)</label>
+    <input type="password" id="signup-password" name="password" data-pw-toggle data-pw-strength minlength="8" required autocomplete="new-password">
+    <label for="signup-confirm">Confirm password</label>
+    <input type="password" id="signup-confirm" name="confirm" data-pw-toggle minlength="8" required autocomplete="new-password">
+    <button type="submit" id="signup-submit">Create account</button>
+  </form>
+  {% if google_oauth_enabled and not demo_mode %}
+  <a href="/auth/google" class="btn btn-ghost" style="width:100%;justify-content:center;margin-top:0.65rem;display:flex;align-items:center;gap:0.5rem">
+    <span>Continue with Google</span>
+  </a>
+  {% endif %}
+  <p class="mut" style="font-size:0.84rem;margin:0.85rem 0 0;text-align:center">
+    Already have an account? <a href="{{ url_for('login') }}">Sign in</a>
+  </p>
+  <div id="privacy-promise" style="margin-top:1rem;padding:0.75rem 0.85rem;border-radius:10px;background:rgba(82,173,140,0.08);border:1px solid rgba(82,173,140,0.28);font-size:0.8rem;line-height:1.45;color:var(--txt-sec)">
+    <strong style="color:var(--good)">Privacy first:</strong> Your data stays isolated and encrypted at rest with zero ads, zero trackers, and no bank login required. We strongly recommend enabling <strong>2FA</strong> in Account Settings after signing up.
+  </div>
+  <p class="mut" style="margin-top:0.65rem;font-size:0.74rem;line-height:1.4">
+    Provided "as is" without warranty. Not financial, tax, or legal advice—use at your own risk.
+  </p>
+</div>
+{% endblock %}

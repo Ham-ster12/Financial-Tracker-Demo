@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Recurring — Meridian{% endblock %}
+{% block page_title %}Recurring bills &amp; subscriptions{% endblock %}
+{% block body %}
+<div class="grid g3" style="margin-bottom:1rem">
+  <div class="card stat"><span class="stat-label">Per month</span><b>${{ '%.2f'|format(monthly) }}</b><span class="stat-sub">{{ active|length }} recurring charges</span></div>
+  <div class="card stat"><span class="stat-label">Per year</span><b>${{ '%.0f'|format(yearly) }}</b><span class="stat-sub">if nothing changes</span></div>
+  <div class="card stat"><span class="stat-label">Due in 14 days</span><b>${{ '%.2f'|format(due|sum(attribute='amount')) }}</b><span class="stat-sub">{{ due|length }} charges</span></div>
+</div>
+
+<div class="card">
+  <h2>Add recurring bill or subscription <span class="mut" style="font-size:0.8rem">auto-matches transactions by company name, exact price, and date</span></h2>
+  <form method="post" action="/recurring/save" class="form-row" id="rec-add-form" style="flex-wrap:wrap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input name="name" placeholder="Company / bill name (e.g. SWEPCO)" required style="min-width:13rem">
+    <input type="number" step="0.01" min="0" name="amount" placeholder="Amount ($)" style="width:7.5rem">
+    <label class="chip-check" style="margin:0;padding:0.35rem 0.65rem"><input type="checkbox" name="variable" value="1"> <span>Variable</span></label>
+    <select name="freq" aria-label="Frequency">
+      {% for f in freqs %}<option value="{{ f }}" {{ 'selected' if f == 'Monthly' else '' }}>{{ f }}</option>{% endfor %}
+    </select>
+    <select name="category" aria-label="Category">
+      {% for c in cats %}<option value="{{ c }}" {{ 'selected' if c == 'Utilities & Bills' else '' }}>{{ c }}</option>{% endfor %}
+    </select>
+    <input type="date" name="next_date" aria-label="Next due date">
+    <button type="submit" id="rec-add-btn">Add</button>
+  </form>
+</div>
+
+{% if due %}
+<div class="card">
+  <h2>Coming up (next 14 days) <span class="badge acc tabular">{{ due|length }}</span></h2>
+  <div class="timeline-strip">
+    {% for r in due %}
+    <div class="timeline-pill">
+      <span class="timeline-pill-date">{{ r.next }}</span>
+      <strong style="font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.name }}</strong>
+      <div style="display:flex;align-items:center;gap:0.4rem">
+        <span class="tabular" style="font-weight:700">${{ '%.2f'|format(r.amount) }}</span>
+        {% if r.variable %}<span class="badge warn" style="font-size:0.65rem">Variable</span>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="card"><h2>All recurring <span class="mut" style="font-size:0.8rem">auto-detected from repeating charges + custom bills. Edit or remove anytime.</span></h2>
+  {% if active %}<div class="table-scroll"><table id="recurring-table">
+  <thead><tr><th>Charge</th><th>Category</th><th>Repeats</th><th>Amount</th><th>Per month</th><th>Next</th><th>Actions</th></tr></thead>
+  <tbody>
+  {% for r in active %}
+  <tr>
+    <td><strong>{{ r.name }}</strong>{% if r.variable %} <span class="badge warn">Variable</span>{% endif %}{% if r.custom %} <span class="badge acc">Custom</span>{% endif %}</td>
+    <td class="mut">{{ r.category }}</td>
+    <td>{{ r.freq }}</td>
+    <td class="tabular">${{ '%.2f'|format(r.amount) }}</td>
+    <td class="tabular"><strong>${{ '%.2f'|format(r.monthly) }}</strong></td>
+    <td class="mut tabular">{{ r.next }}</td>
+    <td style="white-space:nowrap">
+      <div class="form-row" style="gap:0.35rem;flex-wrap:nowrap">
+        <button type="button" class="sec sm" onclick='openRecModal({{ r|tojson }})'>Edit</button>
+        {% if r.custom %}
+        <form method="post" action="/recurring/delete" class="rec-ajax-form" style="display:inline;margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ r.id }}"><button type="submit" class="danger sm">Delete</button></form>
+        {% else %}
+        <form method="post" action="/recurring/ignore" class="rec-ajax-form" style="display:inline;margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="key" value="{{ r.key }}"><button type="submit" class="sec sm" title="Not recurring">Hide</button></form>
+        {% endif %}
+      </div>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="mut">Nothing found yet. Upload statements or add a recurring bill above.</p>{% endif %}
+</div>
+
+{% if stale %}
+<div class="card"><h2>Possibly cancelled <span class="mut" style="font-size:0.8rem">used to repeat, but no recent charge</span></h2>
+  <div class="table-scroll"><table>
+  <thead><tr><th>Charge</th><th>Category</th><th>Repeats</th><th>Amount</th><th>Per month</th><th>Last</th><th></th></tr></thead>
+  <tbody>
+  {% for r in stale %}<tr><td>{{ r.name }}</td><td class="mut">{{ r.category }}</td><td>{{ r.freq }}</td><td class="tabular">${{ '%.2f'|format(r.amount) }}</td><td class="tabular">${{ '%.2f'|format(r.monthly) }}</td><td class="mut">last {{ r.last }}</td>
+<td><form method="post" action="/recurring/ignore" class="rec-ajax-form" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="key" value="{{ r.key }}"><button type="submit" class="sec sm" title="Not recurring">Hide</button></form></td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endif %}
+
+{% if hidden_keys %}
+<div class="card">
+  <h2>Hidden auto-detected items</h2>
+  <div class="form-row" style="flex-wrap:wrap">
+    {% for k in hidden_keys %}
+    <form method="post" action="/recurring/unhide" class="rec-ajax-form" style="display:inline;margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="key" value="{{ k }}"><button type="submit" class="sec sm">{{ k }} ↺</button></form>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<dialog id="rec-modal" class="m-dialog" aria-labelledby="rec-modal-title">
+  <div class="m-dialog-head">
+    <h3 id="rec-modal-title">Edit Recurring Charge</h3>
+    <button type="button" class="sec sm" onclick="document.getElementById('rec-modal').close()">✕</button>
+  </div>
+  <form method="post" action="/recurring/save" id="rec-edit-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="id" id="rm-id">
+    <input type="hidden" name="key" id="rm-key">
+    <div class="m-dialog-body">
+      <div class="field-stack">
+        <div>
+          <label class="field-label" for="rm-name">Name</label>
+          <input name="name" id="rm-name" required style="width:100%">
+        </div>
+        <div class="grid g2" style="margin:0;gap:0.75rem">
+          <div>
+            <label class="field-label" for="rm-amount">Amount ($)</label>
+            <input type="number" step="0.01" min="0" name="amount" id="rm-amount" style="width:100%">
+          </div>
+          <div>
+            <label class="field-label" for="rm-freq">Frequency</label>
+            <select name="freq" id="rm-freq" style="width:100%">{% for f in freqs %}<option value="{{ f }}">{{ f }}</option>{% endfor %}</select>
+          </div>
+        </div>
+        <div class="grid g2" style="margin:0;gap:0.75rem">
+          <div>
+            <label class="field-label" for="rm-cat">Category</label>
+            <select name="category" id="rm-cat" style="width:100%">{% for c in cats %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select>
+          </div>
+          <div>
+            <label class="field-label" for="rm-next">Next due date</label>
+            <input type="date" name="next_date" id="rm-next" style="width:100%">
+          </div>
+        </div>
+        <label class="chip-check" style="width:fit-content">
+          <input type="checkbox" name="variable" value="1" id="rm-var">
+          <span>Variable amount each cycle</span>
+        </label>
+      </div>
+    </div>
+    <div class="m-dialog-foot">
+      <button type="button" class="sec" onclick="document.getElementById('rec-modal').close()">Cancel</button>
+      <button type="submit" id="rm-save-btn">Save changes</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function() {
+  window.openRecModal = function(r) {
+    document.getElementById('rm-id').value = r.id || '';
+    document.getElementById('rm-key').value = r.key || '';
+    document.getElementById('rm-name').value = r.name || '';
+    document.getElementById('rm-amount').value = Number(r.amount || 0).toFixed(2);
+    document.getElementById('rm-freq').value = r.freq || 'Monthly';
+    document.getElementById('rm-cat').value = r.category || 'Utilities & Bills';
+    document.getElementById('rm-next').value = r.next || '';
+    document.getElementById('rm-var').checked = Boolean(r.variable);
+    document.getElementById('rec-modal').showModal();
+  };
+
+  async function submitRecForm(form, btn) {
+    if (window.Meridian) window.Meridian.setLoading(btn, true, 'Saving…');
+    try {
+      const data = await window.Meridian.postJSON(form.action, new FormData(form));
+      window.Meridian.toast(data.message || 'Updated.');
+      setTimeout(() => window.location.reload(), 320);
+    } catch (err) {
+      window.Meridian.toast(err.message || 'Request failed', { type: 'bad' });
+      if (window.Meridian) window.Meridian.setLoading(btn, false);
+    }
+  }
+
+  document.getElementById('rec-add-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitRecForm(e.currentTarget, document.getElementById('rec-add-btn'));
+  });
+  document.getElementById('rec-edit-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitRecForm(e.currentTarget, document.getElementById('rm-save-btn'));
+  });
+  document.querySelectorAll('.rec-ajax-form').forEach((f) => {
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitRecForm(f, f.querySelector('button[type="submit"]'));
+    });
+  });
+})();
+</script>
+{% endblock %}

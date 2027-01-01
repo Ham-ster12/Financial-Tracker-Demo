@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Sign in — Meridian{% endblock %}
+{% block auth_body %}
+<div class="card auth-box">
+  <h1>Sign in</h1>
+  <p class="mut" style="font-size:0.88rem;margin:0 0 0.5rem">Access your encrypted local ledger.</p>
+  {% if demo_mode %}
+  <a href="/demo-enter" class="btn btn-primary" style="width:100%;justify-content:center;margin:0.65rem 0 0.75rem" id="demo-enter-btn">Enter Live Demo (No Sign-Up) &rarr;</a>
+  <div id="demo-creds" style="margin:0 0 0.9rem;padding:0.7rem 0.85rem;border-radius:10px;background:var(--acc-soft);border:1px solid var(--acc);font-size:0.84rem;display:flex;justify-content:space-between;align-items:center;gap:0.6rem;flex-wrap:wrap">
+    <div>
+      <strong style="color:var(--acc-txt)">Demo login:</strong>
+      <code>demo</code> / <code>demodemo123</code>
+    </div>
+    <button type="button" class="sec" style="padding:0.25rem 0.6rem;font-size:0.78rem" onclick="document.getElementById('login-username').value='demo';document.getElementById('login-password').value='demodemo123';">Fill</button>
+  </div>
+  {% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="login-username">Username</label>
+    <input type="text" id="login-username" name="username" required autofocus autocomplete="username">
+    <label for="login-password">Password</label>
+    <input type="password" id="login-password" name="password" data-pw-toggle required autocomplete="current-password">
+    <label class="auth-check" for="login-remember">
+      <input type="checkbox" id="login-remember" name="remember" value="1">
+      Keep me signed in for 30 days
+    </label>
+    <button type="submit" id="login-submit">Sign in</button>
+  </form>
+  {% if google_oauth_enabled and not demo_mode %}
+  <a href="/auth/google" class="btn btn-ghost" style="width:100%;justify-content:center;margin-top:0.65rem;display:flex;align-items:center;gap:0.5rem">
+    <span>Continue with Google</span>
+  </a>
+  {% endif %}
+  {% if not demo_mode %}
+  <p class="mut" style="font-size:0.84rem;margin:0.85rem 0 0;text-align:center">
+    New here? <a href="{{ url_for('signup') }}" id="login-signup-link">Create an account</a>
+  </p>
+  {% endif %}
+  {% if demo_mode and survey_url %}
+  <div style="margin-top:0.85rem;text-align:center;font-size:0.84rem">
+    <a href="{{ survey_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost" style="width:100%;justify-content:center">Take 1-minute demo survey →</a>
+  </div>
+  {% endif %}
+  <div id="privacy-promise" style="margin-top:1rem;padding:0.75rem 0.85rem;border-radius:10px;background:rgba(82,173,140,0.08);border:1px solid rgba(82,173,140,0.28);font-size:0.8rem;line-height:1.45;color:var(--txt-sec)">
+    {% if demo_mode %}
+    <strong style="color:var(--good)">Privacy first:</strong> This public demo uses <b>100% fake data</b> — no real bank connections, trackers, or ads. In the real app, your files stay encrypted on your own device and are never sold or shared.
+    {% else %}
+    <strong style="color:var(--good)">Privacy first:</strong> Your data stays encrypted on your own device with zero ads, zero trackers, and no bank login required.
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

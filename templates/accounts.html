@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}Accounts &amp; Net Worth — Meridian{% endblock %}
+{% block page_title %}Accounts &amp; Net Worth{% endblock %}
+{% block body %}
+{% include "plaid_widget.html" %}
+
+<div class="grid g4">
+  <div class="card stat">
+    <span class="stat-label">Net worth</span>
+    <b class="{{ 'pos' if net_worth >= 0 else 'neg' }}">${{ '%.2f'|format(net_worth) }}</b>
+    <span class="stat-sub">cash + investments − debt</span>
+  </div>
+  <div class="card stat">
+    <span class="stat-label">Cash (checking &amp; savings)</span>
+    <b class="pos">${{ '%.2f'|format(cash_total) }}</b>
+    <span class="stat-sub">{{ depository|length }} account(s)</span>
+  </div>
+  <div class="card stat">
+    <span class="stat-label">Investments</span>
+    <b class="pos">${{ '%.2f'|format(inv_total) }}</b>
+    <span class="stat-sub">{{ investments|length }} account(s)</span>
+  </div>
+  <div class="card stat">
+    <span class="stat-label">Total debt</span>
+    <b class="neg">${{ '%.2f'|format(debt_total) }}</b>
+    <a href="/debt" style="font-size:0.8rem">View debts →</a>
+  </div>
+</div>
+
+{% if cash_total or inv_total or debt_total %}
+{% set nw_denom = cash_total + inv_total + debt_total %}
+<div class="card">
+  <h2>Net worth composition</h2>
+  <div class="split-track" style="height:18px" role="img" aria-label="Assets and debt breakdown">
+    {% if cash_total > 0 %}<div class="split-seg seg-needs" style="width:{{ (cash_total / nw_denom * 100)|round(1) }}%" title="Cash: ${{ '%.2f'|format(cash_total) }}"></div>{% endif %}
+    {% if inv_total > 0 %}<div class="split-seg seg-savings" style="width:{{ (inv_total / nw_denom * 100)|round(1) }}%" title="Investments: ${{ '%.2f'|format(inv_total) }}"></div>{% endif %}
+    {% if debt_total > 0 %}<div class="split-seg" style="width:{{ (debt_total / nw_denom * 100)|round(1) }}%;background:var(--bad)" title="Debt: ${{ '%.2f'|format(debt_total) }}"></div>{% endif %}
+  </div>
+  <div class="split-legend">
+    <span class="legend-item"><span class="legend-dot seg-needs"></span>Cash (${{ '%.2f'|format(cash_total) }})</span>
+    <span class="legend-item"><span class="legend-dot seg-savings"></span>Investments (${{ '%.2f'|format(inv_total) }})</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--bad)"></span>Debt (${{ '%.2f'|format(debt_total) }})</span>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Checking &amp; Savings <span class="mut" style="font-size:0.8rem">edit name, type, or balance on any detected account, or add your own</span></h2>
+  {% if depository %}
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Institution</th><th>Account</th><th>Type</th><th>Available</th><th>Current</th><th></th></tr></thead>
+      <tbody>
+        {% for d in depository %}
+        <tr>
+          <td><strong>{{ d.institution }}</strong></td>
+          <td>{{ d.name }}{% if d.last4 %} <span class="mut mono">••{{ d.last4 }}</span>{% endif %}{% if d.manual %} <span class="badge">Manual</span>{% endif %}</td>
+          <td><span class="badge">{{ d.subtype }}</span></td>
+          <td class="num-col mut">{{ '$%.2f'|format(d.available) if d.available is not none else '—' }}</td>
+          <td class="num-col"><strong>${{ '%.2f'|format(d.current) }}</strong></td>
+          <td style="white-space:nowrap">
+            <details style="display:inline-block;margin-right:0.35rem">
+              <summary class="sec" style="cursor:pointer;display:inline-block;padding:0.2rem 0.55rem;border-radius:6px;border:1px solid var(--line);font-size:0.82rem">Edit</summary>
+              <form method="post" action="/accounts/edit" class="form-row" style="margin-top:0.5rem;flex-wrap:wrap;gap:0.4rem">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="account_id" value="{{ d.account_id }}">
+                <input name="institution" value="{{ d.institution }}" placeholder="Institution" style="width:8rem" required>
+                <input name="name" value="{{ d.name }}" placeholder="Account name" style="width:9.5rem" required>
+                <input name="last4" value="{{ d.last4 or '' }}" placeholder="Last 4" maxlength="4" style="width:4.5rem">
+                <select name="subtype" aria-label="Account type">
+                  {% for t in dep_types %}
+                  <option value="{{ t }}" {{ 'selected' if (d.subtype or '').lower() == t else '' }}>{{ t }}</option>
+                  {% endfor %}
+                  {% if (d.subtype or '').lower() not in dep_types %}
+                  <option value="{{ d.subtype }}" selected>{{ d.subtype }}</option>
+                  {% endif %}
+                </select>
+                <input type="number" step="0.01" name="available" value="{{ '%.2f'|format(d.available) if d.available is not none else '' }}" placeholder="Available" style="width:6.5rem">
+                <input type="number" step="0.01" name="current" value="{{ '%.2f'|format(d.current) }}" placeholder="Current" style="width:6.5rem" required>
+                <button type="submit" class="sm">Save</button>
+              </form>
+            </details>
+            <form method="post" action="/accounts/delete" style="display:inline;margin:0">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="account_id" value="{{ d.account_id }}">
+              <button type="submit" class="sec sm">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="mut" style="margin:0">{% if plaid_enabled %}No checking or savings accounts connected yet. Use <b>Connect bank / card</b> above or add one manually below.{% else %}No checking or savings accounts added yet. Add one manually below.{% endif %}</p>
+  {% endif %}
+
+  <form method="post" action="/accounts/add" class="form-row" style="margin-top:0.95rem;flex-wrap:wrap;gap:0.45rem">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input name="institution" placeholder="Bank (e.g. SoFi)" style="width:9rem" required>
+    <input name="name" placeholder="Account name (e.g. Emergency Fund)" style="width:13rem" required>
+    <input name="last4" placeholder="Last 4" maxlength="4" style="width:4.5rem">
+    <select name="subtype" aria-label="Account type">
+      {% for t in dep_types %}
+      <option value="{{ t }}" {{ 'selected' if t == 'savings' else '' }}>{{ t }}</option>
+      {% endfor %}
+    </select>
+    <input type="number" step="0.01" name="current" placeholder="Balance ($)" style="width:7.5rem" required>
+    <button type="submit">+ Add account</button>
+  </form>
+
+  {% if hidden_accounts %}
+  <div class="mut" style="margin-top:0.75rem;font-size:0.82rem">
+    Removed detected accounts:
+    {% for h in hidden_accounts %}
+    <form method="post" action="/accounts/restore" style="display:inline;margin:0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="account_id" value="{{ h.account_id }}">
+      <button type="submit" class="sec" style="padding:0.1rem 0.5rem">{{ h.label }} ↺</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Investments &amp; Holdings</h2>
+  {% if investments %}
+    {% for inv in investments %}
+    <details class="inv-block" open>
+      <summary class="inv-head" style="cursor:pointer;list-style:none">
+        <span><strong>{{ inv.institution }}</strong> · {{ inv.name }}{% if inv.last4 %} <span class="mut mono">••{{ inv.last4 }}</span>{% endif %} <span class="badge">{{ inv.subtype }}</span></span>
+        <strong class="pos tabular" style="font-size:1.05rem">${{ '%.2f'|format(inv.balance) }}</strong>
+      </summary>
+      {% if inv.holdings %}
+      <div class="table-scroll" style="margin-top:0.5rem">
+        <table>
+          <thead><tr><th>Ticker</th><th>Security</th><th>Shares</th><th>Price</th><th>Value</th><th>Cost basis</th><th>Gain / Loss</th></tr></thead>
+          <tbody>
+            {% for h in inv.holdings %}
+            {% set gl = (h.value - h.cost) if h.cost is not none else none %}
+            <tr>
+              <td><span class="badge acc mono">{{ h.ticker }}</span></td>
+              <td>{{ h.name }}</td>
+              <td class="num-col mut">{{ '%.4g'|format(h.qty) }}</td>
+              <td class="num-col mut">${{ '%.2f'|format(h.price) }}</td>
+              <td class="num-col"><strong>${{ '%.2f'|format(h.value) }}</strong></td>
+              <td class="num-col mut">{{ '$%.2f'|format(h.cost) if h.cost is not none else '—' }}</td>
+              <td class="num-col {{ 'pos' if gl is not none and gl >= 0 else ('neg' if gl is not none else 'mut') }}">{{ ('%+.2f'|format(gl)) if gl is not none else '—' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="mut" style="font-size:0.86rem;margin:0.2rem 0">No individual holdings returned for this account.</p>
+      {% endif %}
+    </details>
+    {% endfor %}
+  {% else %}
+  <p class="mut" style="margin:0">{% if plaid_enabled %}No investment accounts connected yet. Use <b>Connect bank / card</b> or <b>Investment-only</b> above.{% else %}No investment accounts tracked yet.{% endif %}</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,416 @@
+{% extends "base.html" %}
+{% block title %}50/30/20 Budget Rule — Meridian{% endblock %}
+{% block page_title %}50/30/20 Budget Rule{% endblock %}
+{% block body %}
+
+<div class="tabs-bar" style="margin-top:0">
+  <div class="tabs" role="tablist" aria-label="Time period">
+    {% for k, v in periods.items() %}
+    <a class="{{ 'on' if k == period else '' }}" href="?period={{ k }}&source={{ active_source }}" id="budget-period-{{ k }}">{{ v[0] }}</a>
+    {% endfor %}
+  </div>
+  <div class="form-row">
+    <form method="get" action="/budget" style="margin:0" class="form-row">
+      <input type="hidden" name="period" value="{{ period }}">
+      <select name="source" id="budget-source-select" onchange="this.form.submit()" aria-label="Transaction source">
+        {% for sid, label in sources %}
+        <option value="{{ sid }}" {{ 'selected' if sid == active_source else '' }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </form>
+    <span class="date-range-pill">{{ start }} → {{ end }}</span>
+  </div>
+</div>
+
+{% if uncat_count > 0 %}
+<div class="flash" role="status">
+  <span>{{ uncat_count }} transaction(s) in this source are uncategorized and excluded from the totals below.</span>
+  {% if active_source != 'all' %}
+  <a href="{{ url_for('report', sid=active_source) }}">Sort them →</a>
+  {% else %}
+  <a href="/">Open statements to sort →</a>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="seg-tabs" role="tablist" aria-label="Budget sections">
+  <button type="button" class="seg-tab on" id="seg-btn-overview" onclick="switchBudgetTab('overview')">Overview &amp; Split</button>
+  <button type="button" class="seg-tab" id="seg-btn-plan" onclick="switchBudgetTab('plan')">Plan &amp; Goals ({{ goals|length }})</button>
+  <button type="button" class="seg-tab" id="seg-btn-sort" onclick="switchBudgetTab('sort')">Sort Categories</button>
+</div>
+
+<div id="seg-panel-overview">
+<div class="card">
+  <h2>Income &amp; calculator settings <span class="mut" style="font-size:0.8rem">type your monthly take-home pay to preview 50/30/20 targets live, or leave blank to use detected income</span></h2>
+  <form method="post" action="/budget/save" id="rule-income-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="income">
+    <input type="hidden" name="period" value="{{ period }}">
+    <input type="hidden" name="source" value="{{ active_source }}">
+    <div class="rule-income-grid">
+      <div>
+        <label class="field-label" for="monthly-income-input">Monthly take-home pay ($/mo)</label>
+        <input type="number" step="0.01" min="0" id="monthly-income-input" name="monthly_income" value="{{ ('%.2f'|format(manual_monthly)) if manual_monthly > 0 else '' }}" placeholder="Auto ({{ '$%.2f'|format(detected_income) }} detected)" data-mult="{{ mult }}" data-detected="{{ detected_income }}">
+      </div>
+      <div>
+        <label class="field-label" for="extra-savings-input">Extra pre-tax / 401(k) savings ($/mo)</label>
+        <input type="number" step="0.01" min="0" id="extra-savings-input" name="extra_monthly_savings" value="{{ ('%.2f'|format(extra_monthly_sav)) if extra_monthly_sav > 0 else '' }}" placeholder="0.00">
+      </div>
+      <div class="form-row" style="gap:0.45rem">
+        <button type="submit" id="save-income-btn">Save income</button>
+        {% if manual_monthly > 0 %}
+        <button type="submit" class="sec" name="use_detected" value="1" id="use-detected-btn">Use detected</button>
+        {% endif %}
+      </div>
+    </div>
+    <div class="mut tabular" style="font-size:0.8rem;margin-top:0.65rem">
+      Active {{ periods[period][0].lower() }} income basis: <strong style="color:var(--txt)" id="effective-income-display">${{ '%.2f'|format(effective_income) }}</strong>
+      {% if manual_monthly > 0 %}
+        <span class="badge acc" style="margin-left:0.35rem">Manual (${{ '%.2f'|format(manual_monthly) }}/mo)</span>
+      {% elif detected_income > 0 %}
+        <span class="badge live" style="margin-left:0.35rem">Auto-detected</span>
+      {% else %}
+        <span class="badge warn" style="margin-left:0.35rem">Enter income to see targets</span>
+      {% endif %}
+      {% if extra_sav_scaled > 0 %}
+        · Includes +${{ '%.2f'|format(extra_sav_scaled) }} extra savings for this period
+      {% endif %}
+    </div>
+  </form>
+</div>
+
+{% if paycheck_plan %}
+<div class="card" id="paycheck-allocator-card" style="border-color:rgba(82,173,140,0.35)">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem">
+    <h2 style="margin:0">Direct Deposit Detected <span class="badge live" style="margin-left:0.35rem">{{ paycheck_plan.cadence }}</span></h2>
+    <span class="mut tabular" style="font-size:0.84rem">Latest: <strong>{{ paycheck_plan.description }}</strong> ({{ paycheck_plan.date }}) · <strong class="pos">${{ '%.2f'|format(paycheck_plan.amount) }}</strong></span>
+  </div>
+  <p class="mut" style="margin:0 0 0.85rem;font-size:0.84rem">Where to route this paycheck using the 50/30/20 rule:</p>
+  <div class="grid g3">
+    <div style="padding:0.75rem;border-radius:10px;background:var(--bg-input);border:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem">
+        <strong style="color:var(--good)">1. Needs (50%)</strong>
+        <span class="tabular" style="font-weight:700">${{ '%.2f'|format(paycheck_plan.needs_amt) }}</span>
+      </div>
+      <div class="mut" style="font-size:0.8rem;line-height:1.45">
+        Keep in checking for essential bills{% if paycheck_plan.needs_cats %} ({{ paycheck_plan.needs_cats|join(', ') }}){% endif %}.
+      </div>
+    </div>
+    <div style="padding:0.75rem;border-radius:10px;background:var(--bg-input);border:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem">
+        <strong style="color:var(--acc-txt)">2. Wants (30%)</strong>
+        <span class="tabular" style="font-weight:700">${{ '%.2f'|format(paycheck_plan.wants_amt) }}</span>
+      </div>
+      <div class="mut" style="font-size:0.8rem;line-height:1.45">
+        Set aside for discretionary spending{% if paycheck_plan.wants_cats %} ({{ paycheck_plan.wants_cats|join(', ') }}){% endif %}.
+      </div>
+    </div>
+    <div style="padding:0.75rem;border-radius:10px;background:var(--bg-input);border:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.35rem">
+        <strong style="color:var(--info)">3. Savings &amp; Investments (20%)</strong>
+        <span class="tabular" style="font-weight:700">${{ '%.2f'|format(paycheck_plan.savings_amt) }}</span>
+      </div>
+      <ul style="margin:0;padding-left:1.1rem;font-size:0.8rem;color:var(--txt-sec);line-height:1.45">
+        {% for step in paycheck_plan.savings_steps %}
+        <li>{{ step }}</li>
+        {% endfor %}
+      </ul>
+      {% if paycheck_plan.total_debt > 0 %}
+      <div class="mut" style="font-size:0.76rem;margin-top:0.35rem">Tip: You have ${{ '%.0f'|format(paycheck_plan.total_debt) }} in card debt — consider putting part toward high-APR cards.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid g3">
+  <div class="card stat" id="card-needs">
+    <div class="bucket-card-top">
+      <span class="stat-label">50% · Needs</span>
+      <span class="badge bucket-needs tabular">{% if effective_income > 0 %}{{ '%.1f%%'|format(needs_pct) }}{% else %}50% target{% endif %}</span>
+    </div>
+    <b>${{ '%.2f'|format(needs_actual) }}</b>
+    <div class="bucket-target-line tabular">Target: <strong id="target-needs">${{ '%.2f'|format(needs_target) }}</strong></div>
+    {% set np = (needs_actual / needs_target * 100) if needs_target > 0 else 0 %}
+    <div class="prog"><i class="{{ 'over' if np > 100 else 'needs' }}" style="width:{{ [np, 100]|min }}%"></i></div>
+    <span class="stat-sub tabular {% if needs_target > 0 %}{{ 'pos' if needs_target >= needs_actual else 'neg' }}{% endif %}">
+      {% if needs_target > 0 %}
+        ${{ '%.0f'|format((needs_target - needs_actual)|abs) }} {{ 'under 50% cap' if needs_target >= needs_actual else 'over 50% cap' }}
+      {% else %}
+        Rent, groceries, utilities, auto, health
+      {% endif %}
+    </span>
+    {% if planned_needs > 0 %}
+    <span class="stat-sub tabular mut">Category budgets: ${{ '%.0f'|format(planned_needs) }}</span>
+    {% endif %}
+  </div>
+
+  <div class="card stat" id="card-wants">
+    <div class="bucket-card-top">
+      <span class="stat-label">30% · Wants</span>
+      <span class="badge bucket-wants tabular">{% if effective_income > 0 %}{{ '%.1f%%'|format(wants_pct) }}{% else %}30% target{% endif %}</span>
+    </div>
+    <b>${{ '%.2f'|format(wants_actual) }}</b>
+    <div class="bucket-target-line tabular">Target: <strong id="target-wants">${{ '%.2f'|format(wants_target) }}</strong></div>
+    {% set wp = (wants_actual / wants_target * 100) if wants_target > 0 else 0 %}
+    <div class="prog"><i class="{{ 'over' if wp > 100 else 'wants' }}" style="width:{{ [wp, 100]|min }}%"></i></div>
+    <span class="stat-sub tabular {% if wants_target > 0 %}{{ 'pos' if wants_target >= wants_actual else 'neg' }}{% endif %}">
+      {% if wants_target > 0 %}
+        ${{ '%.0f'|format((wants_target - wants_actual)|abs) }} {{ 'under 30% cap' if wants_target >= wants_actual else 'over 30% cap' }}
+      {% else %}
+        Dining, shopping, subscriptions, travel
+      {% endif %}
+    </span>
+    {% if planned_wants > 0 %}
+    <span class="stat-sub tabular mut">Category budgets: ${{ '%.0f'|format(planned_wants) }}</span>
+    {% endif %}
+  </div>
+
+  <div class="card stat" id="card-savings">
+    <div class="bucket-card-top">
+      <span class="stat-label">20% · Savings</span>
+      <span class="badge bucket-savings tabular">{% if effective_income > 0 %}{{ '%.1f%%'|format(savings_pct) }}{% else %}20% target{% endif %}</span>
+    </div>
+    <b>${{ '%.2f'|format(savings_actual) }}</b>
+    <div class="bucket-target-line tabular">Target: <strong id="target-savings">${{ '%.2f'|format(savings_target) }}</strong></div>
+    {% set sp = (savings_actual / savings_target * 100) if savings_target > 0 else 0 %}
+    <div class="prog"><i class="{{ 'savings' if sp >= 100 else 'warn' }}" style="width:{{ [sp, 100]|min }}%"></i></div>
+    <span class="stat-sub tabular {% if savings_target > 0 %}{{ 'pos' if savings_actual >= savings_target else 'warn-txt' }}{% endif %}">
+      {% if savings_target > 0 %}
+        ${{ '%.0f'|format((savings_actual - savings_target)|abs) }} {{ 'above 20% goal' if savings_actual >= savings_target else 'short of 20% goal' }}
+      {% else %}
+        Savings transfers, emergency fund, investing
+      {% endif %}
+    </span>
+    {% if unallocated > 0 %}
+    <span class="stat-sub tabular pos">+ ${{ '%.0f'|format(unallocated) }} unspent income remaining</span>
+    {% elif planned_savings > 0 %}
+    <span class="stat-sub tabular mut">Planned savings: ${{ '%.0f'|format(planned_savings) }}</span>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Target vs Actual Split</h2>
+  <div class="split-row">
+    <div class="split-head">
+      <span style="font-weight:600;color:var(--txt)">Recommended 50/30/20 split</span>
+      <span class="mut tabular">50% Needs · 30% Wants · 20% Savings</span>
+    </div>
+    <div class="split-track" role="img" aria-label="Target split: 50% needs, 30% wants, 20% savings">
+      <div class="split-seg seg-needs" style="width:50%" title="Needs target: 50%"></div>
+      <div class="split-seg seg-wants" style="width:30%" title="Wants target: 30%"></div>
+      <div class="split-seg seg-savings" style="width:20%" title="Savings target: 20%"></div>
+    </div>
+  </div>
+  <div class="split-row">
+    <div class="split-head">
+      <span style="font-weight:600;color:var(--txt)">Your actual split</span>
+      <span class="mut tabular" id="actual-split-summary">
+        {% if effective_income > 0 %}
+          {{ '%.1f%%'|format(needs_pct) }} Needs · {{ '%.1f%%'|format(wants_pct) }} Wants · {{ '%.1f%%'|format(savings_pct) }} Savings{% if unallocated > 0 %} · {{ '%.1f%%'|format(unalloc_pct) }} Unallocated{% endif %}
+        {% elif (needs_actual + wants_actual + savings_actual) > 0 %}
+          Share of tracked outflow
+        {% else %}
+          No transactions in this period yet
+        {% endif %}
+      </span>
+    </div>
+    <div class="split-track" id="actual-split-track" role="img" aria-label="Actual allocation split">
+      {% if bar_needs > 0 %}<div class="split-seg seg-needs" style="width:{{ bar_needs }}%" title="Needs: ${{ '%.2f'|format(needs_actual) }}"></div>{% endif %}
+      {% if bar_wants > 0 %}<div class="split-seg seg-wants" style="width:{{ bar_wants }}%" title="Wants: ${{ '%.2f'|format(wants_actual) }}"></div>{% endif %}
+      {% if bar_savings > 0 %}<div class="split-seg seg-savings" style="width:{{ bar_savings }}%" title="Savings: ${{ '%.2f'|format(savings_actual) }}"></div>{% endif %}
+      {% if bar_unalloc > 0 %}<div class="split-seg seg-unalloc" style="width:{{ bar_unalloc }}%" title="Unallocated: ${{ '%.2f'|format(unallocated) }}"></div>{% endif %}
+    </div>
+  </div>
+  <div class="split-legend">
+    <span class="legend-item"><span class="legend-dot seg-needs"></span>Needs (50%)</span>
+    <span class="legend-item"><span class="legend-dot seg-wants"></span>Wants (30%)</span>
+    <span class="legend-item"><span class="legend-dot seg-savings"></span>Savings (20%)</span>
+    {% if unallocated > 0 %}<span class="legend-item"><span class="legend-dot seg-unalloc"></span>Unallocated (${{ '%.2f'|format(unallocated) }})</span>{% endif %}
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h2>Allocation breakdown</h2>
+    <div class="chart-wrap"><canvas id="rule-pie"></canvas></div>
+  </div>
+  <div class="card">
+    <h2>Target vs Actual ($)</h2>
+    <div class="chart-wrap"><canvas id="rule-bars"></canvas></div>
+  </div>
+</div>
+
+{% if overspent %}
+<div class="card" style="border-color:var(--warn,#b08a4a)">
+  <strong>Spending is above your income basis (${{ '%.0f'|format(effective_income) }}).</strong>
+  That is why the buckets total over 100%. Usually the income is under-counted: only deposits categorized <em>Income</em> are counted, and this view may include months of spending against one paycheck.
+  Type your real monthly take-home above{% if inflow_hint %}, or re-categorize deposits that are really pay (currently positive in:
+  {% for k,v in inflow_hint %}{{ k }} ${{ '%.0f'|format(v) }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}.
+</div>
+{% endif %}
+</div>
+
+<div id="seg-panel-plan" style="display:none">
+<div class="card" id="budget-plan-card">
+  <h2>Budget plan <span class="mut" style="font-size:0.8rem">monthly amounts per category, grouped by bucket. Savings includes your goals.</span></h2>
+  <form method="post" action="/budget/plan/save">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for key, label in [('needs','Needs'),('wants','Wants'),('savings','Savings')] %}
+    {% set p = plan[key] %}
+    <div class="plan-group plan-{{ key }}">
+      <div class="plan-head"><strong>{{ label }}</strong>
+        <span class="tabular mut">${{ '%.0f'|format(p.planned) }} planned{% if p.target %} of ${{ '%.0f'|format(p.target) }}/mo target{% endif %}</span>
+        {% if p.target and p.planned > p.target %}<span class="badge warn">over target</span>{% endif %}
+      </div>
+      {% for r in p.rows %}
+      <div class="plan-row">
+        <span class="plan-name">{{ r.cat }}</span>
+        <span class="mut tabular">${{ '%.0f'|format(r.amount) }} spent</span>
+        <input type="hidden" name="cat" value="{{ r.cat }}">
+        <input type="number" step="1" min="0" name="amt" value="{{ '%.0f'|format(r.monthly_budget) }}" aria-label="Monthly budget for {{ r.cat }}">
+        <button type="submit" class="sec" formaction="/budget/plan/remove" formmethod="post" name="remove" value="{{ r.cat }}" title="Remove from plan" formnovalidate>✕</button>
+      </div>
+      {% endfor %}
+      {% if key == 'savings' and p.goals_monthly %}<div class="plan-row"><span class="plan-name">Goal contributions</span><span class="mut tabular">${{ '%.0f'|format(p.goals_monthly) }}/mo</span></div>{% endif %}
+      {% if not p.rows and not (key == 'savings' and p.goals_monthly) %}<div class="mut" style="padding:0.3rem 0">No budget lines yet.</div>{% endif %}
+    </div>
+    {% endfor %}
+    <div class="form-row" style="margin-top:0.8rem">
+      <select name="add_cat" aria-label="Add a budget line"><option value="">Add a budget line…</option>
+        {% for key in ['needs','wants','savings'] %}{% for c in plan[key].free %}<option value="{{ c }}">{{ c }} ({{ key }})</option>{% endfor %}{% endfor %}
+      </select>
+      <input type="number" step="1" min="0" name="add_amt" placeholder="$ / month" style="width:7rem">
+      <button type="submit">Save budget plan</button>
+    </div>
+  </form>
+  {% if hidden %}
+  <div class="mut" style="margin-top:0.7rem;font-size:0.82rem">Removed:
+    {% for c in hidden %}<form method="post" action="/budget/plan/restore" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="cat" value="{{ c }}"><button type="submit" class="sec" style="padding:0.1rem 0.5rem">{{ c }} ↺</button></form> {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+<div class="card" id="goals-card">
+  <h2>Savings goals <span class="mut" style="font-size:0.8rem">part of your Savings bucket</span></h2>
+  {% if goals %}
+  <div class="goal-card-grid" style="margin-bottom:1rem">
+    {% for g in goals %}
+    <div class="goal-card">
+      <div class="goal-card-head">
+        <strong>{{ g.name }}{% if g.done %} <span class="badge live">Complete</span>{% endif %}</strong>
+        <span class="badge acc tabular">{{ g.pct }}%</span>
+      </div>
+      <div class="debt-balance tabular">${{ '%.0f'|format(g.saved) }} <span class="mut" style="font-size:0.85rem;font-weight:500">/ ${{ '%.0f'|format(g.target) }}</span></div>
+      <div class="prog" style="margin:0"><i class="{{ 'savings' if g.done else 'needs' }}" style="width:{{ g.pct }}%"></i></div>
+      <div class="mut" style="font-size:0.79rem">
+        {% if g.need is not none %}Need ${{ '%.0f'|format(g.need) }}/mo by {{ g.deadline }} · {% endif %}
+        {% if g.eta %}Est. finish {{ g.eta }}{% elif not g.done %}Set $/mo to project finish date{% endif %}
+      </div>
+      <div class="form-row" style="gap:0.35rem">
+        <button type="button" class="sec sm" data-goal-id="{{ g.id }}" data-goal-quick="25">+$25</button>
+        <button type="button" class="sec sm" data-goal-id="{{ g.id }}" data-goal-quick="100">+$100</button>
+      </div>
+      <form method="post" action="/budget/goal" class="form-row goal-action-form" style="margin:0;gap:0.35rem">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ g.id }}">
+        <input type="number" step="1" min="0" name="amount" placeholder="Add $" style="width:5.5rem">
+        <button type="submit" name="action" value="contribute" class="sec sm">Add</button>
+        <input type="number" step="1" min="0" name="monthly" value="{{ '%.0f'|format(g.monthly) }}" style="width:5rem" aria-label="Monthly contribution">
+        <button type="submit" name="action" value="update" class="sec sm">Set $/mo</button>
+        <button type="submit" name="action" value="delete" class="danger sm">Delete</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <form method="post" action="/budget/goal" class="form-row" style="margin-top:0.5rem">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="add">
+    <input name="name" placeholder="New goal (e.g. Emergency fund)" required>
+    <input type="number" step="1" min="0" name="target" placeholder="Target $" style="width:7rem" required>
+    <input type="number" step="1" min="0" name="saved" placeholder="Saved so far" style="width:7rem">
+    <input type="number" step="1" min="0" name="monthly" placeholder="$ / month" style="width:7rem">
+    <input type="date" name="deadline" aria-label="Deadline">
+    <button type="submit">Add goal</button>
+  </form>
+</div>
+</div>
+
+<div id="seg-panel-sort" style="display:none">
+<div class="card" id="bucket-board-card">
+  <h2>Sort categories <span class="mut" style="font-size:0.8rem">drag a category into a column, or tap its N / W / S / ✕ buttons. Saves instantly with zero reload.</span></h2>
+  <div class="bucket-board" id="bucket-board">
+    {% for key, label in [('needs','Needs · 50%'),('wants','Wants · 30%'),('savings','Savings · 20%'),('ignore','Excluded / Transfer')] %}
+    <div class="bucket-col bucket-{{ key }}" data-bucket="{{ key }}">
+      <div class="bucket-col-head">{{ label }}</div>
+      <div class="bucket-drop">
+        {% for r in cat_rows if r.bucket == key %}
+        <div class="bucket-chip" draggable="true" data-cat="{{ r.cat }}">
+          <span class="bc-name">{{ r.cat }}</span>
+          <span class="mut tabular">{% if r.amount %}${{ '%.0f'|format(r.amount) }}{% endif %}</span>
+          <span class="bc-btns">
+            {% for k2, l2 in [('needs','N'),('wants','W'),('savings','S'),('ignore','✕')] if k2 != key %}<button type="button" class="bc-move" data-to="{{ k2 }}" title="Move to {{ k2 }}">{{ l2 }}</button>{% endfor %}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<details class="card clean-details">
+  <summary>Bulk table view <span class="mut" style="font-size:0.8rem">(edit all assignments at once or reset to defaults)</span></summary>
+  <form method="post" action="/budget/save" id="bucket-form" style="margin-top:0.85rem">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="buckets">
+    <input type="hidden" name="period" value="{{ period }}">
+    <input type="hidden" name="source" value="{{ active_source }}">
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr><th>Category</th><th>50/30/20 Bucket</th><th>Actual ({{ periods[period][0] }})</th><th>% of Income</th><th>Category Budget ($/mo)</th></tr>
+        </thead>
+        <tbody>
+          {% for r in cat_rows %}
+          <tr>
+            <td><strong>{{ r.cat }}</strong></td>
+            <td>
+              <select name="bucket_{{ r.cat }}" aria-label="50/30/20 bucket for {{ r.cat }}">
+                <option value="needs" {{ 'selected' if r.bucket == 'needs' else '' }}>Needs (50%)</option>
+                <option value="wants" {{ 'selected' if r.bucket == 'wants' else '' }}>Wants (30%)</option>
+                <option value="savings" {{ 'selected' if r.bucket == 'savings' else '' }}>Savings (20%)</option>
+                <option value="ignore" {{ 'selected' if r.bucket == 'ignore' else '' }}>Excluded / Transfer</option>
+              </select>
+            </td>
+            <td class="num-col {% if r.bucket == 'ignore' %}mut{% endif %}">${{ '%.2f'|format(r.amount) }}</td>
+            <td class="num-col mut">{% if effective_income > 0 and r.bucket != 'ignore' %}{{ '%.1f%%'|format(r.pct_income) }}{% else %}—{% endif %}</td>
+            <td class="num-col mut">{{ ('$%.0f'|format(r.monthly_budget)) if r.monthly_budget > 0 else '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="form-row" style="margin-top:0.95rem">
+      <button type="submit" id="save-buckets-btn">Save bucket assignments</button>
+      <button type="submit" class="sec" name="reset_buckets" value="1" id="reset-buckets-btn">Reset to smart defaults</button>
+    </div>
+  </form>
+</details>
+</div>
+
+<script id="budget-boot-data" type="application/json">
+{{ {
+  "period": period,
+  "activeSource": active_source,
+  "needsActual": needs_actual,
+  "wantsActual": wants_actual,
+  "savingsActual": savings_actual,
+  "needsTarget": needs_target,
+  "wantsTarget": wants_target,
+  "savingsTarget": savings_target,
+  "unallocated": unallocated
+}|tojson }}
+</script>
+<script defer src="{{ url_for('static', filename='js/budget.js') }}"></script>
+{% endblock %}

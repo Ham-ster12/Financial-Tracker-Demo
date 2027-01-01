@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Categorize Purchases — Meridian{% endblock %}
+{% block page_title %}Categorize Purchases{% endblock %}
+{% block body %}
+<div class="card ask-card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem">
+    <span class="badge acc tabular">{{ left }} purchase(s) left to sort</span>
+    {% if same > 1 %}<span class="badge warn tabular">{{ same }} similar transactions</span>{% endif %}
+  </div>
+  <div class="ask-merchant">{{ t.description }}</div>
+  <div class="mut tabular" style="font-size:0.9rem">{{ t.date }} · <strong style="color:var(--txt)">${{ '%.2f'|format(t.amount|abs) }}</strong></div>
+
+  <p class="mut" style="font-size:0.84rem;margin:1.1rem 0 0.2rem">Quick-pick a category (press <span class="kbd-hint">1–9</span> or click — saves &amp; remembers):</p>
+  <div class="cat-pills">
+    {% for c in cats %}
+    <button type="button" class="cat-pill" onclick="quickPick(this)" data-cat="{{ c }}">
+      {% if loop.index <= 9 %}<span class="kbd-hint" style="margin-right:0.35rem">{{ loop.index }}</span>{% endif %}{{ c }}
+    </button>
+    {% endfor %}
+  </div>
+
+  <form method="post" action="{{ url_for('categorize', sid=sid) }}" id="ask-form" style="border-top:1px solid var(--line);padding-top:1rem">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="description" value="{{ t.description }}">
+    <div class="form-row">
+      <select name="category" id="ask-cat-select">
+        <option value="">Pick a category…</option>
+        {% for c in cats %}<option>{{ c }}</option>{% endfor %}
+      </select>
+      <span class="mut" style="font-size:0.85rem">or new:</span>
+      <input type="text" name="new" id="ask-new-cat" placeholder="e.g. Pets (press /)" style="min-width:150px">
+      <button type="submit" id="ask-save-btn">Save &amp; remember</button>
+    </div>
+  </form>
+</div>
+<script>
+function quickPick(btn) {
+  const form = document.getElementById('ask-form');
+  const sel = document.getElementById('ask-cat-select');
+  sel.value = btn.dataset.cat;
+  document.getElementById('ask-new-cat').value = '';
+  if (window.Meridian) window.Meridian.setLoading(document.getElementById('ask-save-btn'), true, 'Saving…');
+  form.submit();
+}
+document.addEventListener('keydown', (e) => {
+  if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.key === '/') {
+    e.preventDefault();
+    const inp = document.getElementById('ask-new-cat');
+    if (inp) inp.focus();
+    return;
+  }
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= 9) {
+    const pills = document.querySelectorAll('.cat-pill');
+    if (pills[n - 1]) quickPick(pills[n - 1]);
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, prod, main]
+  pull_request:
+    branches: [dev, prod, main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Guard against tracked sensitive files
+        run: |
+          if git ls-files | grep -E '^(data|demo_data)/|(\.env($|\.)|\.(key|pem)$)'; then
+            echo "::error::Sensitive file detected in git index!"
+            exit 1
+          fi
+
+      - name: Run unit tests
+        env:
+          APP_SECRET_KEY: ci-unit-test-secret-key
+        run: python -m unittest discover -s tests -v
+
+      - name: Smoke test demo.py routes
+        run: |
+          python -c "
+          import re, demo
+          c = demo.A.app.test_client()
+          html = c.get('/login').get_data(as_text=True)
+          tok = re.search(r'name=\"csrf_token\" value=\"([^\"]+)\"', html).group(1)
+          r = c.post('/login', data={'username': 'demo', 'password': 'demodemo123', 'csrf_token': tok})
+          assert r.status_code == 302, f'login failed: {r.status_code}'
+          for path in ['/', '/r/demo', '/budget', '/recurring', '/debt', '/accounts', '/categories', '/account']:
+              resp = c.get(path)
+              assert resp.status_code == 200, f'{path} returned {resp.status_code}'
+              print(path, '-> 200')
+          "

@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Meridian{% endblock %}</title>
+  <meta name="description" content="{% block meta_desc %}Encrypted personal budget, debt, and net-worth tracker.{% endblock %}">
+  {% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+  <link rel="canonical" href="{% block canonical %}{{ site_url }}{{ request.path }}{% endblock %}">
+  <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+  <meta property="og:site_name" content="Meridian">
+  <meta property="og:title" content="{% block og_title %}{{ self.title() }}{% endblock %}">
+  <meta property="og:description" content="{% block og_desc %}{{ self.meta_desc() }}{% endblock %}">
+  <meta property="og:url" content="{{ self.canonical() }}">
+  <meta property="og:image" content="{{ site_url }}{{ url_for('static', filename='logo.png') }}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ self.og_title() }}">
+  <meta name="twitter:description" content="{{ self.og_desc() }}">
+  <meta name="twitter:image" content="{{ site_url }}{{ url_for('static', filename='logo.png') }}">
+  {% block json_ld %}{% endblock %}
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo.png') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='index.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/modern.css') }}">
+  <script>
+  (function() {
+    try {
+      var saved = localStorage.getItem('meridian_theme');
+      var theme = (saved === 'light' || saved === 'dark')
+        ? saved
+        : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      document.documentElement.setAttribute('data-theme', theme);
+    } catch (e) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  })();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script>
+  window.MERIDIAN_CTX = {
+    csrf: {{ csrf_token()|tojson }},
+    loggedIn: {{ (true if session.get('user') else false)|tojson }},
+    demoMode: {{ (true if demo_mode else false)|tojson }},
+    hasPlaid: {{ (true if has_plaid_txs and plaid_enabled else false)|tojson }},
+    hasAny: {{ (true if has_any_txs else false)|tojson }}
+  };
+  </script>
+  <script defer src="{{ url_for('static', filename='js/core.js') }}"></script>
+</head>
+<body>
+<div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+{% block body_shell %}
+{% if session.get('user') %}
+  <div class="app-shell">
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <aside class="sidebar" id="app-sidebar" aria-label="Sidebar navigation">
+      <a href="/" class="brand-lockup" id="brand-logo-link">
+        <img src="{{ url_for('static', filename='logo.png') }}" alt="Meridian logo" class="brand-logo">
+        <span class="brand-meta">
+          <span class="brand-name">Meridian</span>
+          <span class="brand-sub">{% if demo_mode %}Public Demo &middot; Fake Data{% elif public_site_mode %}Public Cloud{% else %}Private Local Vault{% endif %}</span>
+        </span>
+      </a>
+
+      <nav class="side-nav" id="sidebar-nav" aria-label="Primary">
+        <div class="nav-section-label">Workspace</div>
+
+        {% if has_plaid_txs and plaid_enabled %}
+        <a href="/r/plaid" id="nav-live-budget" class="side-link {{ 'active' if request.path == '/r/plaid' else '' }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Live Budget</span>
+          <span class="live-dot" title="Synced transactions ready"></span>
+        </a>
+        {% else %}
+        <a href="{{ '/r/all' if has_any_txs else '/' }}" id="nav-live-budget" class="side-link {{ 'active' if request.path == '/r/all' else '' }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Overview</span>
+        </a>
+        {% endif %}
+
+        <a href="/budget" id="nav-budget-rule" class="side-link {{ 'active' if request.path.startswith('/budget') else '' }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+          <span>50/30/20 Budget</span>
+        </a>
+
+        <a href="/recurring" id="nav-recurring" class="side-link {{ 'active' if request.path.startswith('/recurring') else '' }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <span>Recurring</span>
+        </a>
+
+        <a href="/categories" id="nav-categories" class="side-link {{ 'active' if request.path.startswith('/categories') else '' }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          <span>Categories</span>
+        </a>
+
+        <div class="nav-section-label">Finances</div>
+
+        <a href="/debt" id="nav-debts" class="side-link {{ 'active' if request.path.startswith('/debt') else '' }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          <span>Debts &amp; Cards</span>
+        </a>
+
+        <a href="/accounts" id="nav-accounts" class="side-link {{ 'active' if request.path.startswith('/accounts') else '' }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 10h18"/><path d="M5 6l7-3 7 3"/><line x1="4" y1="10" x2="4" y2="21"/><line x1="20" y1="10" x2="20" y2="21"/><line x1="8" y1="14" x2="8" y2="17"/><line x1="12" y1="14" x2="12" y2="17"/><line x1="16" y1="14" x2="16" y2="17"/></svg>
+          <span>Accounts &amp; Net Worth</span>
+        </a>
+
+        <div class="nav-section-label">Data</div>
+
+        <a href="/" id="nav-reports" class="side-link {{ 'active' if request.path == '/' or (request.path.startswith('/r/') and request.path not in ('/r/plaid', '/r/all')) else '' }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
+          <span>Import &amp; Statements</span>
+          {% if statement_count %}<span class="badge" style="margin-left:auto;font-size:0.72rem;padding:0.1rem 0.45rem">{{ statement_count }}</span>{% endif %}
+        </a>
+        {% if is_admin %}
+        <a href="/metrics" id="nav-metrics" class="side-link {{ 'active' if request.path.startswith('/metrics') else '' }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Metrics</span>
+        </a>
+        {% endif %}
+        {% if demo_mode and survey_url %}
+        <a href="{{ survey_url }}" target="_blank" rel="noopener noreferrer" id="nav-survey" class="side-link">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Feedback Survey</span>
+        </a>
+        {% endif %}
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="/account" id="nav-settings" class="side-link {{ 'active' if request.path.startswith('/account') else '' }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings</span>
+        </a>
+        <div class="mut tabular" id="app-version" style="font-size:0.72rem;padding:0.25rem 0.75rem 0;opacity:0.7">v{{ app_version }}</div>
+      </div>
+    </aside>
+
+    <div class="app-main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" id="sidebar-toggle" aria-label="Toggle navigation" aria-controls="app-sidebar" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <h1>{% block page_title %}Overview{% endblock %}</h1>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" class="cmdk-trigger" id="cmdk-trigger-btn" title="Quick jump (Ctrl+K / ⌘K)" aria-label="Open quick navigation">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <span class="cmdk-label">Jump</span>
+            <span class="kbd-hint">⌘K</span>
+          </button>
+
+          <button type="button" class="theme-toggle-btn" id="theme-toggle-btn" data-theme-toggle aria-label="Toggle light or dark theme" title="Toggle theme">
+            <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+            <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+
+          {% if demo_mode %}
+          <span class="badge warn" id="env-badge" title="Running in public demo mode with fake data">PUBLIC DEMO</span>
+          {% elif public_site_mode %}
+          <span class="badge acc" id="env-badge" title="Running on public cloud">CLOUD</span>
+          {% else %}
+          <span class="badge live" id="env-badge" title="Running privately on your own machine">PRIVATE &middot; LOCAL</span>
+          {% endif %}
+
+          <div class="profile-menu">
+            <button type="button" class="profile-trigger" id="user-menu-trigger" aria-expanded="false" aria-haspopup="true" aria-controls="user-menu-dropdown">
+              <img src="{{ url_for('avatar') }}" alt="{{ session.user }} profile picture" class="pfp-img">
+              <span class="profile-name">{{ session.user }}</span>
+              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+
+            <div class="profile-dropdown" id="user-menu-dropdown" role="menu">
+              <div class="dd-header">
+                <img src="{{ url_for('avatar') }}" alt="{{ session.user }}" class="pfp-img pfp-lg">
+                <div class="dd-user">
+                  <strong>{{ session.user }}</strong>
+                  <span>{% if demo_mode %}Public Demo Vault{% elif public_site_mode %}Cloud Encrypted Vault{% else %}Local Encrypted Vault{% endif %}</span>
+                </div>
+              </div>
+              <a href="/account" class="dd-item" role="menuitem" id="dd-account-settings">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+                <span>Account &amp; Settings</span>
+              </a>
+              <a href="/budget" class="dd-item" role="menuitem" id="dd-budget-rule">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+                <span>50/30/20 Budget</span>
+              </a>
+              <a href="/accounts" class="dd-item" role="menuitem" id="dd-connected-banks">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 10h18"/><path d="M5 6l7-3 7 3"/></svg>
+                <span>Connected Banks</span>
+              </a>
+              <a href="/debt" class="dd-item" role="menuitem" id="dd-debts">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+                <span>Debts &amp; Cards</span>
+              </a>
+              <div class="dd-sep"></div>
+              <form method="post" action="/logout" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="dd-item danger-item" role="menuitem" id="dd-logout-btn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                  <span>Sign out</span>
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        {% for m in get_flashed_messages() %}
+        <div class="flash" role="status" data-toast-enhance="1">{{ m }}</div>
+        {% endfor %}
+        {% if demo_mode and survey_url %}
+        <div class="survey-banner" id="survey-banner" role="region" aria-label="Pre-release survey" style="display:none">
+          <span>Testing the pre-release demo? Share your thoughts in our 1-minute survey.</span>
+          <div class="survey-banner-actions">
+            <a href="{{ survey_url }}" target="_blank" rel="noopener noreferrer" class="btn sm" id="survey-banner-link">Take survey →</a>
+            <button type="button" class="survey-dismiss" id="survey-dismiss-btn" aria-label="Dismiss survey banner" title="Dismiss">×</button>
+          </div>
+        </div>
+        {% endif %}
+        {% block body %}{% endblock %}
+      </main>
+    </div>
+
+    <nav class="mobile-bottom-nav" aria-label="Mobile quick navigation">
+      <a href="{{ '/r/plaid' if has_plaid_txs and plaid_enabled else ('/r/all' if has_any_txs else '/') }}" class="mb-link {{ 'active' if request.path in ('/r/plaid', '/r/all') else '' }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span>Overview</span>
+      </a>
+      <a href="/budget" class="mb-link {{ 'active' if request.path.startswith('/budget') else '' }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+        <span>50/30/20</span>
+      </a>
+      <a href="/debt" class="mb-link {{ 'active' if request.path.startswith('/debt') else '' }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+        <span>Debts</span>
+      </a>
+      <a href="/accounts" class="mb-link {{ 'active' if request.path.startswith('/accounts') else '' }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 10h18"/><path d="M5 6l7-3 7 3"/></svg>
+        <span>Accounts</span>
+      </a>
+      <button type="button" class="mb-link" id="mb-cmdk-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span>Jump</span>
+      </button>
+    </nav>
+  </div>
+
+  <dialog id="cmdk-dialog" class="m-dialog cmdk-dialog" aria-label="Quick navigation">
+    <div class="cmdk-head">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="search" id="cmdk-input" class="cmdk-input" placeholder="Jump to page or action…" autocomplete="off">
+      <span class="kbd-hint">ESC</span>
+    </div>
+    <div id="cmdk-list" class="cmdk-list"></div>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="m-dialog" aria-labelledby="confirm-dialog-title">
+    <div class="m-dialog-head">
+      <h3 id="confirm-dialog-title">Confirm</h3>
+    </div>
+    <div class="m-dialog-body">
+      <p id="confirm-dialog-body" class="mut" style="margin:0;font-size:0.9rem"></p>
+    </div>
+    <div class="m-dialog-foot">
+      <button type="button" class="sec" id="confirm-dialog-cancel">Cancel</button>
+      <button type="button" id="confirm-dialog-ok">Confirm</button>
+    </div>
+  </dialog>
+
+  {% if demo_mode and survey_url %}
+  <a href="{{ survey_url }}" target="_blank" rel="noopener noreferrer" class="feedback-fab" id="feedback-fab" aria-label="Give feedback">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span>Give feedback</span>
+  </a>
+  <script>
+  (function() {
+    const key = 'ft_survey_dismissed';
+    const banner = document.getElementById('survey-banner');
+    const closeBtn = document.getElementById('survey-dismiss-btn');
+    if (banner && !sessionStorage.getItem(key)) {
+      banner.style.display = '';
+    }
+    if (closeBtn && banner) {
+      closeBtn.addEventListener('click', () => {
+        sessionStorage.setItem(key, '1');
+        banner.style.display = 'none';
+      });
+    }
+  })();
+  </script>
+  {% endif %}
+
+  <script>
+  (function(){
+    // Mobile sidebar drawer
+    const sb = document.getElementById('app-sidebar');
+    const bd = document.getElementById('sidebar-backdrop');
+    const toggle = document.getElementById('sidebar-toggle');
+    function closeSidebar() {
+      if (!sb) return;
+      sb.classList.remove('open');
+      if (bd) bd.classList.remove('open');
+      if (toggle) toggle.setAttribute('aria-expanded', 'false');
+    }
+    if (toggle && sb && bd) {
+      toggle.addEventListener('click', () => {
+        const open = sb.classList.toggle('open');
+        bd.classList.toggle('open', open);
+        toggle.setAttribute('aria-expanded', String(open));
+      });
+      bd.addEventListener('click', closeSidebar);
+    }
+
+    // Profile dropdown menu
+    const trigger = document.getElementById('user-menu-trigger');
+    const menu = document.getElementById('user-menu-dropdown');
+    function closeMenu() {
+      if (!menu || !trigger) return;
+      menu.classList.remove('open');
+      trigger.setAttribute('aria-expanded', 'false');
+    }
+    if (trigger && menu) {
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = menu.classList.toggle('open');
+        trigger.setAttribute('aria-expanded', String(open));
+      });
+      document.addEventListener('click', (e) => {
+        if (!menu.contains(e.target) && !trigger.contains(e.target)) closeMenu();
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { closeMenu(); closeSidebar(); }
+    });
+
+    // Dropzone drag/drop & interactive file chip preview
+    document.querySelectorAll('.dropzone').forEach((dz) => {
+      const inp = dz.querySelector('input[type="file"]');
+      const out = dz.querySelector('.dropzone-files');
+      if (!inp) return;
+      const fmtSize = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+      const showFiles = () => {
+        if (!out) return;
+        const files = Array.from(inp.files || []);
+        if (!files.length) { out.innerHTML = ''; return; }
+        const wrap = document.createElement('div');
+        wrap.className = 'dropzone-chip-list';
+        files.forEach((f) => {
+          const ext = (f.name.split('.').pop() || '').toUpperCase();
+          const chip = document.createElement('span');
+          chip.className = 'file-chip';
+          chip.innerHTML = `<span class="file-chip-ext">${ext}</span><span></span><span class="mut">${fmtSize(f.size)}</span>`;
+          chip.querySelectorAll('span')[1].textContent = f.name;
+          wrap.appendChild(chip);
+        });
+        out.innerHTML = '';
+        out.appendChild(wrap);
+      };
+      inp.addEventListener('change', showFiles);
+      ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, (e) => {
+        e.preventDefault(); dz.classList.add('dragover');
+      }));
+      ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, () => {
+        dz.classList.remove('dragover');
+      }));
+      dz.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          inp.files = e.dataTransfer.files;
+          showFiles();
+        }
+      });
+    });
+  })();
+  </script>
+{% else %}
+  <div class="auth-shell">
+    <div style="position:fixed;top:1rem;right:1rem;z-index:40">
+      <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Toggle light or dark theme" title="Toggle theme">
+        <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+    <div class="auth-brand">
+      <img src="{{ url_for('static', filename='logo.png') }}" alt="Meridian logo">
+      <span>Meridian</span>
+    </div>
+    {% for m in get_flashed_messages() %}
+    <div class="flash" role="status" style="max-width:420px;width:100%" data-toast-enhance="1">{{ m }}</div>
+    {% endfor %}
+    {% block auth_body %}{% endblock %}
+  </div>
+{% endif %}
+{% endblock %}
+</body>
+</html>

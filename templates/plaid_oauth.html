@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Completing Bank Connection — Meridian{% endblock %}
+{% block page_title %}Completing Bank Connection{% endblock %}
+{% block body %}
+<div class="card ask-card" style="text-align:center">
+  <h2>Completing bank connection…</h2>
+  <p id="oauth-msg" class="mut">Resuming Plaid Link…</p>
+</div>
+<script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<script>
+(function(){
+  const msg = document.getElementById('oauth-msg');
+  const token = localStorage.getItem('plaid_link_token');
+  const itemId = localStorage.getItem('plaid_item_id') || '';
+  if (!token) {
+    msg.textContent = 'Missing Link session token. Please return to Debts and try again.';
+    msg.className = 'neg';
+    return;
+  }
+  const handler = Plaid.create({
+    token,
+    receivedRedirectUri: window.location.href,
+    onSuccess: async (public_token, metadata) => {
+      msg.textContent = 'Syncing accounts…';
+      const res = await fetch('/plaid/exchange', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRF-Token': {{ csrf_token()|tojson }}},
+        body: JSON.stringify({public_token, institution: metadata ? metadata.institution : {}, item_id: itemId}),
+      });
+      if (res.ok) {
+        localStorage.removeItem('plaid_link_token');
+        localStorage.removeItem('plaid_item_id');
+        window.location.href = '/debt';
+      } else {
+        const d = await res.json().catch(() => ({}));
+        msg.textContent = d.error || 'Could not finish linking account.';
+        msg.className = 'neg';
+      }
+    },
+    onExit: () => { window.location.href = '/debt'; },
+  });
+  handler.open();
+})();
+</script>
+{% endblock %}

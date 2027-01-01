@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block title %}Pricing — Open Source, Free & Pro Plans | Meridian{% endblock %}
+{% block meta_desc %}Use Meridian free as an open-source self-hosted app, start free on the cloud with statement uploads, or upgrade to Pro for unlimited uploads and Plaid live bank sync.{% endblock %}
+{% block robots %}<meta name="robots" content="index, follow">{% endblock %}
+{% block canonical %}{{ site_url }}/pricing{% endblock %}
+
+{% block body_shell %}
+<div class="pub-shell">
+  <header class="pub-header">
+    <div class="pub-container pub-nav-row">
+      <a href="{{ '/' if public_site_mode else '/welcome' }}" class="brand-lockup">
+        <img src="{{ url_for('static', filename='logo.png') }}" alt="Meridian logo" class="brand-logo">
+        <span class="brand-meta">
+          <span class="brand-name">Meridian</span>
+          <span class="brand-sub">Privacy-First Personal Ledger</span>
+        </span>
+      </a>
+      <nav class="pub-nav" aria-label="Public navigation">
+        <a href="/tools/50-30-20-calculator" class="pub-nav-link">50/30/20 Calculator</a>
+        <a href="/pricing" class="pub-nav-link active">Pricing</a>
+        <a href="https://financial-tracker-demo.cloud.run" target="_blank" rel="noopener" class="pub-nav-link">Live Demo</a>
+        <a href="https://github.com/Ham-ster12/Financial-Tracker-Demo" target="_blank" rel="noopener" class="pub-nav-link">Open Source</a>
+        <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Toggle light or dark theme" title="Toggle theme">
+          <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        {% if session.get('user') %}
+        <a href="/" class="btn btn-primary btn-sm">Open App</a>
+        {% else %}
+        <a href="/login" class="btn btn-primary btn-sm">Sign In</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+
+  <main class="pub-section">
+    <div class="pub-container">
+      <div class="pub-calc-header">
+        <span class="pub-badge">Hybrid Model &middot; Open Source + Managed Cloud</span>
+        <h1 class="pub-h1" style="margin-top:12px">Simple, Transparent Pricing</h1>
+        <p class="pub-lead">
+          Self-host for free forever if you're technical, or let us handle hosting and automatic Plaid bank sync.
+        </p>
+      </div>
+
+      <div class="pub-grid-3 pub-pricing-grid">
+        <article class="pub-card pub-tier">
+          <div class="pub-tier-head">
+            <span class="pub-badge">Open Source &middot; Run Yourself</span>
+            <h2 style="margin-top:8px">Self-Hosted</h2>
+            <p class="pub-price">$0 <span>/ forever</span></p>
+            <p class="pub-muted">Download and run on your own PC or Docker server. Unlimited everything, 100% local.</p>
+          </div>
+          <ul class="pub-list">
+            <li>Full Python/Flask source code</li>
+            <li>Local Fernet-encrypted JSON storage</li>
+            <li>Unlimited PDF, XLSX &amp; CSV uploads</li>
+            <li>50/30/20 budget, debt &amp; net worth</li>
+            <li>Bring your own Plaid API keys</li>
+          </ul>
+          <a href="https://github.com/Ham-ster12/Financial-Tracker-Demo" target="_blank" rel="noopener" class="btn btn-ghost pub-tier-btn">Get on GitHub</a>
+        </article>
+
+        <article class="pub-card pub-tier">
+          <div class="pub-tier-head">
+            <span class="pub-badge">Hosted by Us &middot; Zero Setup</span>
+            <h2 style="margin-top:8px">Cloud Starter</h2>
+            <p class="pub-price">$0 <span>/ month</span></p>
+            <p class="pub-muted">Use Meridian in any browser right away—no Python, Docker, or server setup needed.</p>
+          </div>
+          <ul class="pub-list">
+            <li>Managed HTTPS cloud access</li>
+            <li>Monthly PDF, XLSX &amp; CSV uploads (free tier limit)</li>
+            <li>50/30/20 actual-vs-target analyzer</li>
+            <li>Recurring bills &amp; category rules</li>
+            <li>No bank login required</li>
+          </ul>
+          <a href="/signup" class="btn btn-ghost pub-tier-btn">Create Free Cloud Account</a>
+        </article>
+
+        <article class="pub-card pub-tier pub-tier-featured">
+          <div class="pub-tier-head">
+            <span class="pub-badge">Coming Soon</span>
+            <h2 style="margin-top:8px">Cloud Pro</h2>
+            <p class="pub-price">$9 <span>/ month</span></p>
+            <p class="pub-muted">Hands-free live bank syncing and unlimited statement imports.</p>
+          </div>
+          <ul class="pub-list">
+            <li>Everything in Cloud Free</li>
+            <li><strong>Unlimited</strong> statement uploads</li>
+            <li><strong>Plaid live bank sync</strong> (checking, cards, loans, investments)</li>
+            <li>Priority feature requests &amp; support</li>
+            <li>Desktop app bundle included when released</li>
+          </ul>
+          <a href="/tools/50-30-20-calculator" class="btn btn-primary pub-tier-btn">Try Free Calculator First</a>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer class="pub-footer">
+    <div class="pub-container pub-footer-row">
+      <span>&copy; Meridian &middot; Personal Finance &amp; Budget Tracker</span>
+      <div class="pub-footer-links">
+        <a href="{{ '/' if public_site_mode else '/welcome' }}">Home</a>
+        <a href="/tools/50-30-20-calculator">50/30/20 Calculator</a>
+        <a href="https://github.com/Ham-ster12/Financial-Tracker-Demo" target="_blank" rel="noopener">GitHub</a>
+        {% if support_url %}<a href="{{ support_url }}" target="_blank" rel="noopener">Support</a>{% endif %}
+        <a href="/login">Sign In</a>
+      </div>
+    </div>
+    <div class="pub-container" style="margin-top:0.65rem;font-size:0.75rem;color:var(--mut);line-height:1.45">
+      Disclaimer: Meridian is provided "as is" without warranty of any kind. It is a personal budgeting tool and does not constitute financial, tax, investment, or legal advice. Use at your own risk; the author is not liable for any damages, data loss, or financial loss.
+    </div>
+  </footer>
+</div>
+{% endblock %}

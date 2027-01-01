@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Create Account — Meridian{% endblock %}
+{% block auth_body %}
+<div class="card auth-box">
+  <h1>Create your local account</h1>
+  <p class="mut" style="font-size:0.88rem;margin:0 0 0.5rem">Protect your finances on your PC and home Wi-Fi. Everything stays encrypted in <code>data/</code>.</p>
+  <form method="post" action="/setup">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="setup-username">Username</label>
+    <input type="text" id="setup-username" name="username" value="{{ username }}" minlength="2" required autofocus autocomplete="username">
+    <label for="setup-password">Password (at least 8 characters)</label>
+    <input type="password" id="setup-password" name="password" data-pw-toggle data-pw-strength minlength="8" required autocomplete="new-password">
+    <label for="setup-confirm">Confirm password</label>
+    <input type="password" id="setup-confirm" name="confirm" data-pw-toggle minlength="8" required autocomplete="new-password">
+    <button type="submit" id="setup-submit">Create account</button>
+  </form>
+  {% if google_oauth_enabled and not demo_mode %}
+  <a href="/auth/google" class="btn btn-ghost" style="width:100%;justify-content:center;margin-top:0.65rem;display:flex;align-items:center;gap:0.5rem">
+    <span>Continue with Google</span>
+  </a>
+  {% endif %}
+</div>
+{% endblock %}

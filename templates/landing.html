@@ -1,0 +1,397 @@
+{% extends "base.html" %}
+
+{% block title %}Meridian — Privacy-First Personal Budget, Debt & Net-Worth Tracker{% endblock %}
+{% block meta_desc %}Track spending, 50/30/20 budgets, debt payoff, and net worth with encrypted storage. Upload PDF, XLSX, or CSV bank statements with no bank login required, or connect live via Plaid.{% endblock %}
+{% block robots %}<meta name="robots" content="index, follow">{% endblock %}
+{% block canonical %}{{ site_url }}/{% endblock %}
+
+{% block json_ld %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Meridian",
+  "applicationCategory": "FinanceApplication",
+  "operatingSystem": "Web, Windows, macOS, Linux",
+  "description": "Privacy-first personal budget, 50/30/20 analyzer, debt, and net-worth tracker with encrypted storage, PDF/CSV/XLSX statement uploads, and optional Plaid live sync.",
+  "url": "{{ site_url }}/",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
+{% endblock %}
+
+{% block body_shell %}
+<div class="pub-shell">
+  <header class="pub-header">
+    <div class="pub-container pub-nav-row">
+      <a href="{{ '/' if public_site_mode else '/welcome' }}" class="brand-lockup">
+        <img src="{{ url_for('static', filename='logo.png') }}" alt="Meridian logo" class="brand-logo">
+        <span class="brand-meta">
+          <span class="brand-name">Meridian</span>
+          <span class="brand-sub">Privacy-First Personal Ledger</span>
+        </span>
+      </a>
+      <nav class="pub-nav" aria-label="Public navigation">
+        <a href="/tools/50-30-20-calculator" class="pub-nav-link">50/30/20 Calculator</a>
+        <a href="/pricing" class="pub-nav-link">Pricing</a>
+        <a href="https://github.com/Ham-ster12/Financial-Tracker-Demo" target="_blank" rel="noopener" class="pub-nav-link">Open Source</a>
+        <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Toggle light or dark theme" title="Toggle theme">
+          <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        {% if session.get('user') %}
+        <a href="/" class="btn btn-primary btn-sm">Open App</a>
+        {% else %}
+        <a href="/login" class="pub-nav-link">Sign In</a>
+        <a href="/signup" class="btn btn-primary btn-sm">Create Account</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="pub-hero">
+      <div class="pub-bg-motion" aria-hidden="true">
+        <span class="pub-shape pub-ring-1"></span>
+        <span class="pub-shape pub-ring-2"></span>
+        <span class="pub-shape pub-sym pub-sym-1">$</span>
+        <span class="pub-shape pub-sym pub-sym-2">%</span>
+        <span class="pub-shape pub-sym pub-sym-3">↗</span>
+        <span class="pub-shape pub-dot pub-dot-1"></span>
+        <span class="pub-shape pub-dot pub-dot-2"></span>
+      </div>
+      <div class="pub-container pub-hero-split">
+        <div class="pub-hero-copy">
+          <span class="pub-badge">Encrypted at Rest &middot; Open Source &amp; Hosted</span>
+          <h1 class="pub-h1">Private 50/30/20 budgeting, without the bank-login tax.</h1>
+          <p class="pub-lead">
+            Turn PDF, XLSX, or CSV statements into a <strong>50/30/20 budget</strong>, bill tracker, and debt dashboard—encrypted at rest.
+          </p>
+          <div class="pub-cta-row">
+            {% if session.get('user') %}
+            <a href="/" class="btn btn-primary">Open Dashboard</a>
+            {% else %}
+            <a href="/signup" class="btn btn-primary">Create Free Account</a>
+            {% endif %}
+            <a href="/demo" target="_blank" rel="noopener" class="btn btn-ghost" onclick="navigator.sendBeacon('/t', new Blob([JSON.stringify({event:'demo_click'})], {type:'application/json'}))">Try Live Demo</a>
+            <a href="#home-calculator" class="btn btn-ghost">50/30/20 Calculator</a>
+            <a href="/pricing" class="btn btn-ghost">View Plans</a>
+          </div>
+          <div class="pub-trust-row">
+            <span>Fernet AES-128-CBC + HMAC</span>
+            <span>&middot;</span>
+            <span>No ads or data resale</span>
+            <span>&middot;</span>
+            <span>PDF / XLSX / CSV + Plaid</span>
+          </div>
+        </div>
+
+        <div class="pub-preview-card" aria-label="Sample Meridian dashboard preview">
+          <div class="pub-preview-top">
+            <span class="pub-preview-title">Interactive Preview &middot; Sample</span>
+            <span class="badge live">On Track</span>
+          </div>
+          <div class="pub-preview-tabs" role="tablist" aria-label="Preview views">
+            <button type="button" class="pub-preview-tab on" data-pv="split">50/30/20</button>
+            <button type="button" class="pub-preview-tab" data-pv="spend">Categories</button>
+            <button type="button" class="pub-preview-tab" data-pv="debt">Debt Payoff</button>
+          </div>
+
+          <div class="pub-pv-pane" id="pub-pv-split">
+            <div class="pub-preview-stats">
+              <div><span class="mut">Income</span><strong class="pos tabular">$5,400</strong></div>
+              <div><span class="mut">Spending</span><strong class="tabular">$3,820</strong></div>
+              <div><span class="mut">Net Saved</span><strong class="pos tabular">+$1,580</strong></div>
+            </div>
+            <div class="pub-preview-split" style="margin-top:0.85rem">
+              <div class="pub-preview-split-head">
+                <span>50/30/20 Split</span>
+                <span class="mut tabular">48% Needs &middot; 28% Wants &middot; 24% Savings</span>
+              </div>
+              <div class="pub-split-bar">
+                <i style="width:48%;background:var(--good)"></i>
+                <i style="width:28%;background:var(--acc)"></i>
+                <i style="width:24%;background:var(--info)"></i>
+              </div>
+            </div>
+            <div class="pub-preview-rows" style="margin-top:0.85rem">
+              <div class="pub-preview-row"><span>Groceries &amp; Utilities</span><span class="tabular mut">$1,420 / $1,500</span></div>
+              <div class="pub-preview-row"><span>Dining &amp; Subscriptions</span><span class="tabular mut">$680 / $750</span></div>
+              <div class="pub-preview-row"><span>Emergency Goal</span><span class="tabular pos">82% funded</span></div>
+            </div>
+          </div>
+
+          <div class="pub-pv-pane" id="pub-pv-spend" style="display:none">
+            <div class="pub-preview-stats">
+              <div><span class="mut">Transactions</span><strong class="tabular">142</strong></div>
+              <div><span class="mut">Top Category</span><strong class="tabular">Groceries</strong></div>
+              <div><span class="mut">Recurring</span><strong class="tabular">$234/mo</strong></div>
+            </div>
+            <div class="pub-preview-rows" style="margin-top:0.85rem">
+              <div class="pub-preview-row"><span>Whole Foods Market</span><span class="tabular neg">-$118.40</span></div>
+              <div class="pub-preview-row"><span>Netflix &amp; Spotify</span><span class="tabular mut">Recurring &middot; $27.48</span></div>
+              <div class="pub-preview-row"><span>Acme Payroll Deposit</span><span class="tabular pos">+$2,700.00</span></div>
+            </div>
+          </div>
+
+          <div class="pub-pv-pane" id="pub-pv-debt" style="display:none">
+            <div class="pub-preview-stats">
+              <div><span class="mut">Card Debt</span><strong class="neg tabular">$4,485</strong></div>
+              <div><span class="mut">Utilization</span><strong class="pos tabular">22%</strong></div>
+              <div><span class="mut">Payoff Boost</span><strong class="pos tabular">-7 mos</strong></div>
+            </div>
+            <div class="pub-preview-rows" style="margin-top:0.85rem">
+              <div class="pub-preview-row"><span>Chase Sapphire ••4821</span><span class="tabular mut">$2,840 &middot; 22.9% APR</span></div>
+              <div class="pub-preview-row"><span>Capital One ••1093</span><span class="tabular mut">$1,215 &middot; 26.5% APR</span></div>
+              <div class="pub-preview-row"><span>Interest Saved (Avalanche)</span><span class="tabular pos">+$640 saved</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pub-section pub-steps-band">
+      <div class="pub-container">
+        <div class="pub-grid-3">
+          <div class="pub-step">
+            <span class="pub-step-num">01</span>
+            <h3>Upload or Connect</h3>
+            <p class="pub-muted">Drop in PDF, XLSX, or CSV statements with zero bank logins—or link accounts on demand via Plaid.</p>
+          </div>
+          <div class="pub-step">
+            <span class="pub-step-num">02</span>
+            <h3>Auto-Sort &amp; Tune</h3>
+            <p class="pub-muted">Built-in merchant rules categorize hundreds of transactions instantly. Merge or customize categories anytime.</p>
+          </div>
+          <div class="pub-step">
+            <span class="pub-step-num">03</span>
+            <h3>Stay on Pace</h3>
+            <p class="pub-muted">Track 50/30/20 targets, spot recurring subscriptions, and monitor card balances in one encrypted workspace.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+    <section class="pub-section" id="home-calculator">
+      <div class="pub-container">
+        <div style="margin-bottom:1.25rem">
+          <span class="pub-badge">Interactive 50/30/20 Calculator &middot; No Login Needed</span>
+          <h2 class="pub-h2" style="margin-top:0.6rem;margin-bottom:0.35rem">Plan your paycheck split right here</h2>
+          <p class="pub-muted" style="margin:0">Enter your take-home pay to calculate Needs (50%), Wants (30%), and Savings &amp; Debt (20%).</p>
+        </div>
+        <div class="pub-calc-grid">
+          <div class="pub-card">
+            <h3 style="margin-top:0">1. Your Take-Home Income</h3>
+            <div class="pub-field">
+              <label for="calc-income">After-tax income ($)</label>
+              <input type="number" id="calc-income" min="0" step="50" value="5000" inputmode="decimal">
+            </div>
+            <div class="pub-field">
+              <label for="calc-freq">Pay frequency</label>
+              <select id="calc-freq">
+                <option value="monthly" selected>Monthly</option>
+                <option value="biweekly">Biweekly (26 paychecks/yr)</option>
+                <option value="semimonthly">Semi-monthly (24 paychecks/yr)</option>
+                <option value="weekly">Weekly (52 paychecks/yr)</option>
+                <option value="annual">Annual</option>
+              </select>
+            </div>
+            <h3 style="margin-top:1.1rem">2. Custom Split</h3>
+            <div class="filter-pills" style="margin:0.45rem 0 0.75rem">
+              <button type="button" class="filter-pill on" data-preset="50,30,20">50/30/20 Classic</button>
+              <button type="button" class="filter-pill" data-preset="60,20,20">60/20/20 High-COL</button>
+              <button type="button" class="filter-pill" data-preset="40,20,40">40/20/40 High Saver</button>
+            </div>
+            <div class="pub-slider-row">
+              <label for="pct-needs">Needs: <strong id="lbl-needs">50%</strong></label>
+              <input type="range" id="pct-needs" min="0" max="100" value="50">
+            </div>
+            <div class="pub-slider-row">
+              <label for="pct-wants">Wants: <strong id="lbl-wants">30%</strong></label>
+              <input type="range" id="pct-wants" min="0" max="100" value="30">
+            </div>
+            <div class="pub-slider-row">
+              <label for="pct-savings">Savings &amp; Debt: <strong id="lbl-savings">20%</strong></label>
+              <input type="range" id="pct-savings" min="0" max="100" value="20">
+            </div>
+            <p id="pct-warn" class="pub-muted" style="font-size:13px;margin-top:8px">Total allocation: 100%</p>
+          </div>
+          <div class="pub-card pub-calc-results">
+            <h3 style="margin-top:0">Monthly Budget Breakdown</h3>
+            <div class="pub-kpi-row">
+              <div class="pub-kpi pub-kpi-needs">
+                <span class="pub-kpi-label">Needs (<span id="res-needs-pct">50</span>%)</span>
+                <strong class="pub-kpi-val" id="res-needs">$2,500</strong>
+                <span class="pub-kpi-sub" id="res-needs-yr">$30,000 / yr</span>
+              </div>
+              <div class="pub-kpi pub-kpi-wants">
+                <span class="pub-kpi-label">Wants (<span id="res-wants-pct">30</span>%)</span>
+                <strong class="pub-kpi-val" id="res-wants">$1,500</strong>
+                <span class="pub-kpi-sub" id="res-wants-yr">$18,000 / yr</span>
+              </div>
+              <div class="pub-kpi pub-kpi-savings">
+                <span class="pub-kpi-label">Savings (<span id="res-savings-pct">20</span>%)</span>
+                <strong class="pub-kpi-val" id="res-savings">$1,000</strong>
+                <span class="pub-kpi-sub" id="res-savings-yr">$12,000 / yr</span>
+              </div>
+            </div>
+            <div class="pub-chart-wrap">
+              <canvas id="calc-chart" aria-label="50/30/20 budget breakdown chart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pub-section">
+      <div class="pub-container">
+        <h2 class="pub-h2">Built for real budgets, not ad networks</h2>
+        <div class="pub-grid-3">
+          <article class="pub-card">
+            <h3>Upload Statements—No Bank Login Required</h3>
+            <p>Drop in PDF, Excel (XLSX), or CSV statements from any bank or credit card. Auto-categorize transactions with custom rules you control.</p>
+          </article>
+          <article class="pub-card">
+            <h3>50/30/20 Budget Analyzer</h3>
+            <p>Compare your actual Needs, Wants, and Savings against your take-home pay targets in real time—so you see exactly what to adjust.</p>
+          </article>
+          <article class="pub-card">
+            <h3>Encrypted &amp; Self-Hostable</h3>
+            <p>Local-first storage encrypted with Fernet (AES-128-CBC + HMAC-SHA256). Self-host for free on your own machine or use our managed cloud.</p>
+          </article>
+          <article class="pub-card">
+            <h3>Optional Plaid Live Sync</h3>
+            <p>Prefer automatic updates? Connect checking, savings, credit cards, loans, and investments on demand with Plaid live sync.</p>
+          </article>
+          <article class="pub-card">
+            <h3>Debt &amp; Net-Worth Tracking</h3>
+            <p>Track credit card utilization, loan balances, and total net worth alongside your monthly cash flow in one clean ledger.</p>
+          </article>
+          <article class="pub-card">
+            <h3>Recurring Bills &amp; Subscriptions</h3>
+            <p>Automatically spot recurring charges and subscriptions so silent renewals never catch you off guard.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="pub-section pub-cta-band">
+      <div class="pub-container pub-cta-band-inner">
+        <div>
+          <h2 class="pub-h2" style="margin-bottom:6px">Ready to sort your first statement?</h2>
+          <p class="pub-muted">Create a free account to upload statements, or try the 50/30/20 calculator with no sign-up.</p>
+        </div>
+        <div class="pub-cta-row" style="margin:0">
+          <a href="/signup" class="btn btn-primary">Create Account</a>
+          <a href="/tools/50-30-20-calculator" class="btn btn-ghost">Open Calculator</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pub-footer">
+    <div class="pub-container pub-footer-row">
+      <span>&copy; Meridian &middot; Personal Finance &amp; Budget Tracker</span>
+      <div class="pub-footer-links">
+        <a href="/tools/50-30-20-calculator">50/30/20 Calculator</a>
+        <a href="/pricing">Pricing</a>
+        <a href="https://github.com/Ham-ster12/Financial-Tracker-Demo" target="_blank" rel="noopener">GitHub</a>
+        <a href="/signup">Sign Up</a>
+        {% if support_url %}<a href="{{ support_url }}" target="_blank" rel="noopener">Support</a>{% endif %}
+        <a href="/login">Sign In</a>
+      </div>
+    </div>
+    <div class="pub-container" style="margin-top:0.65rem;font-size:0.75rem;color:var(--mut);line-height:1.45">
+      Disclaimer: Meridian is provided "as is" without warranty of any kind. It is a personal budgeting tool and does not constitute financial, tax, investment, or legal advice. Use at your own risk; the author is not liable for any damages, data loss, or financial loss.
+    </div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  document.querySelectorAll('.pub-preview-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.pv;
+      document.querySelectorAll('.pub-preview-tab').forEach(t => t.classList.toggle('on', t === tab));
+      document.querySelectorAll('.pub-pv-pane').forEach(p => {
+        p.style.display = p.id === 'pub-pv-' + target ? '' : 'none';
+      });
+    });
+  });
+
+  const incomeEl = document.getElementById('calc-income');
+  const freqEl = document.getElementById('calc-freq');
+  const nEl = document.getElementById('pct-needs');
+  const wEl = document.getElementById('pct-wants');
+  const sEl = document.getElementById('pct-savings');
+  const warnEl = document.getElementById('pct-warn');
+  if (!incomeEl) return;
+  const fmt = (v) => '$' + Math.round(v).toLocaleString('en-US');
+  let chart = null;
+  const colors = window.Meridian ? window.Meridian.getChartColors() : { surface: '#1d222b', text: '#9ba3b5' };
+  const ctx = document.getElementById('calc-chart');
+  if (ctx && typeof Chart !== 'undefined') {
+    chart = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: ['Needs', 'Wants', 'Savings & Debt'],
+        datasets: [{ data: [2500, 1500, 1000], backgroundColor: ['#6d95bd', '#7b6ea8', '#52ad8c'], borderColor: colors.surface, borderWidth: 3 }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '64%', plugins: { legend: { position: 'bottom', labels: { color: colors.text } } } }
+    });
+    if (window.Meridian) {
+      window.Meridian.onThemeChange((_, nc) => {
+        chart.data.datasets[0].borderColor = nc.surface;
+        chart.options.plugins.legend.labels.color = nc.text;
+        chart.update();
+      });
+    }
+  }
+  function toMonthly(val, freq) {
+    if (freq === 'biweekly') return (val * 26) / 12;
+    if (freq === 'semimonthly') return val * 2;
+    if (freq === 'weekly') return (val * 52) / 12;
+    if (freq === 'annual') return val / 12;
+    return val;
+  }
+  function update() {
+    const raw = Math.max(0, parseFloat(incomeEl.value) || 0);
+    const monthly = toMonthly(raw, freqEl.value);
+    const np = parseInt(nEl.value, 10), wp = parseInt(wEl.value, 10), sp = parseInt(sEl.value, 10);
+    const totalPct = np + wp + sp;
+    document.getElementById('lbl-needs').textContent = np + '%';
+    document.getElementById('lbl-wants').textContent = wp + '%';
+    document.getElementById('lbl-savings').textContent = sp + '%';
+    document.getElementById('res-needs-pct').textContent = np;
+    document.getElementById('res-wants-pct').textContent = wp;
+    document.getElementById('res-savings-pct').textContent = sp;
+    warnEl.textContent = totalPct === 100 ? 'Total allocation: 100%' : `Total allocation: ${totalPct}% (adjust sliders to equal 100%)`;
+    warnEl.style.color = totalPct === 100 ? '' : 'var(--warn)';
+    const needs = monthly * (np / 100), wants = monthly * (wp / 100), savings = monthly * (sp / 100);
+    document.getElementById('res-needs').textContent = fmt(needs);
+    document.getElementById('res-wants').textContent = fmt(wants);
+    document.getElementById('res-savings').textContent = fmt(savings);
+    document.getElementById('res-needs-yr').textContent = fmt(needs * 12) + ' / yr';
+    document.getElementById('res-wants-yr').textContent = fmt(wants * 12) + ' / yr';
+    document.getElementById('res-savings-yr').textContent = fmt(savings * 12) + ' / yr';
+    if (chart) { chart.data.datasets[0].data = [needs, wants, savings]; chart.update(); }
+  }
+  document.querySelectorAll('[data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [n, w, s] = btn.dataset.preset.split(',');
+      nEl.value = n; wEl.value = w; sEl.value = s;
+      document.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('on', b === btn));
+      update();
+    });
+  });
+  [incomeEl, freqEl, nEl, wEl, sEl].forEach((el) => el.addEventListener('input', update));
+  update();
+})();
+</script>
+
+{% endblock %}

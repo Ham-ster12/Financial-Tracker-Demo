@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% block title %}Statements &amp; Reports — Meridian{% endblock %}
+{% block page_title %}Statements &amp; Reports{% endblock %}
+{% block body %}
+{% if plaid_count is not none %}
+<div class="card toolbar-card">
+  <div style="display:flex;align-items:center;gap:0.75rem">
+    <div class="file-icon" style="color:var(--good);background:var(--good-soft);border-color:var(--good-line)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+    </div>
+    <div>
+      <div style="font-weight:600;color:var(--txt)">Live Plaid Transactions <span class="badge live" style="margin-left:0.35rem">Synced</span></div>
+      <div class="mut tabular" style="font-size:0.84rem">{{ plaid_count }} synced transactions ready to review</div>
+    </div>
+  </div>
+  <a href="{{ url_for('report', sid='plaid') }}" class="btn" id="open-live-budget-btn">Open Live Budget →</a>
+</div>
+{% endif %}
+
+{% if not overview_rows and plaid_count is none and not demo_mode %}
+<div class="card" id="onboarding-card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.85rem">
+    <div>
+      <h2 style="margin:0">Welcome to Meridian</h2>
+      <div class="mut" style="font-size:0.84rem;margin-top:0.15rem">Get your private financial workspace running in three quick steps.</div>
+    </div>
+    <span class="badge acc">Getting Started</span>
+  </div>
+  <div class="onboard-steps">
+    <a href="#statement-dropzone" class="onboard-step">
+      <span class="onboard-num">1</span>
+      <div>
+        <div style="font-weight:600;font-size:0.9rem">{% if plaid_enabled %}Import or Connect{% else %}Import Statements{% endif %}</div>
+        <div class="mut" style="font-size:0.79rem">{% if plaid_enabled %}Drop a PDF, XLSX, or CSV below—or link via Plaid on Accounts.{% else %}Drop a PDF, XLSX, or CSV below to get started.{% endif %}</div>
+      </div>
+    </a>
+    <a href="/budget" class="onboard-step">
+      <span class="onboard-num">2</span>
+      <div>
+        <div style="font-weight:600;font-size:0.9rem">Set 50/30/20 Target</div>
+        <div class="mut" style="font-size:0.79rem">Review auto-detected income and customize your Needs, Wants &amp; Savings.</div>
+      </div>
+    </a>
+    <a href="/account#twofa-card" class="onboard-step {{ 'done' if has_2fa else '' }}">
+      <span class="onboard-num">{{ '✓' if has_2fa else '3' }}</span>
+      <div>
+        <div style="font-weight:600;font-size:0.9rem">{{ '2FA Enabled' if has_2fa else 'Secure with 2FA' }}</div>
+        <div class="mut" style="font-size:0.79rem">{{ 'Your local vault is protected with two-factor auth.' if has_2fa else 'Protect your encrypted statements with an authenticator app.' }}</div>
+      </div>
+    </a>
+  </div>
+</div>
+{% endif %}
+
+{% if overview_rows %}
+<div class="card" id="overview-card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;margin-bottom:0.9rem">
+    <div>
+      <h2 style="margin:0">Spending by category <span class="badge">{{ overview_period }}</span></h2>
+      <div class="mut tabular" style="font-size:0.84rem;margin-top:0.2rem">
+        ${{ '%.2f'|format(overview_total) }} across {{ overview_rows|length }} categories
+        {% if uncategorized_count %} · <span class="badge warn">{{ uncategorized_count }} uncategorized</span>{% endif %}
+      </div>
+    </div>
+    <a href="{{ url_for('report', sid='all') }}" class="btn" id="open-overview-btn">Open full report →</a>
+  </div>
+  <div class="grid g2" style="align-items:center">
+    <div class="chart-wrap" style="height:230px"><canvas id="overview-pie"></canvas></div>
+    <div>
+      {% for r in overview_rows[:6] %}
+      <div class="overview-cat-row" data-cat-idx="{{ loop.index0 }}" style="display:flex;justify-content:space-between;align-items:center;padding:0.46rem 0.55rem;border-radius:8px;border-bottom:1px solid var(--line-subtle);font-size:0.9rem;cursor:pointer;transition:background var(--ease)">
+        <span style="display:flex;align-items:center;gap:0.5rem">
+          <span class="overview-swatch" data-idx="{{ loop.index0 }}" style="width:9px;height:9px;border-radius:3px;display:inline-block"></span>
+          <span>{{ r.cat }}</span>
+        </span>
+        <span class="tabular"><strong>${{ '%.2f'|format(r.spent) }}</strong> <span class="mut" style="font-size:0.8rem">({{ '%.0f'|format((r.spent / overview_total * 100) if overview_total else 0) }}%)</span></span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+<script>
+(function() {
+  if (typeof Chart === 'undefined') return;
+  const rows = {{ overview_rows|tojson }};
+  const pal = ['#8b7ec8', '#52ad8c', '#cfa054', '#6d95bd', '#d66e78', '#a389c4', '#729e96', '#b89f5d', '#737e96', '#9e7b99', '#6c8aa3', '#9a8474'];
+  document.querySelectorAll('.overview-swatch').forEach(el => {
+    const idx = parseInt(el.dataset.idx, 10) || 0;
+    el.style.background = pal[idx % pal.length];
+  });
+  const colors = window.Meridian ? window.Meridian.getChartColors() : { surface: '#1d222b', tooltipBg: '#252b36', tooltipBorder: '#394253', title: '#eaedf3', tooltipBody: '#c7cddb' };
+  const chart = new Chart('overview-pie', {
+    type: 'doughnut',
+    data: {
+      labels: rows.map(r => r.cat),
+      datasets: [{ data: rows.map(r => r.spent), backgroundColor: pal, borderColor: colors.surface, borderWidth: 2, hoverOffset: 6 }]
+    },
+    options: {
+      maintainAspectRatio: false,
+      cutout: '64%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: colors.tooltipBg, borderColor: colors.tooltipBorder, borderWidth: 1,
+          titleColor: colors.title, bodyColor: colors.tooltipBody, padding: 10, cornerRadius: 8,
+          callbacks: { label: c => ` ${c.label}: $${c.parsed.toFixed(2)}` }
+        }
+      },
+      onClick: () => { window.location.href = {{ url_for('report', sid='all')|tojson }}; }
+    }
+  });
+  document.querySelectorAll('.overview-cat-row').forEach(row => {
+    const idx = parseInt(row.dataset.catIdx, 10);
+    row.addEventListener('mouseenter', () => {
+      row.style.background = 'var(--row-hover)';
+      chart.setActiveElements([{ datasetIndex: 0, index: idx }]);
+      chart.update('none');
+    });
+    row.addEventListener('mouseleave', () => {
+      row.style.background = '';
+      chart.setActiveElements([]);
+      chart.update('none');
+    });
+    row.addEventListener('click', () => { window.location.href = {{ url_for('report', sid='all')|tojson }}; });
+  });
+  if (window.Meridian) {
+    window.Meridian.onThemeChange((_, c) => {
+      chart.data.datasets[0].borderColor = c.surface;
+      const tt = chart.options.plugins.tooltip;
+      tt.backgroundColor = c.tooltipBg; tt.borderColor = c.tooltipBorder;
+      tt.titleColor = c.title; tt.bodyColor = c.tooltipBody;
+      chart.update();
+    });
+  }
+})();
+</script>
+{% endif %}
+
+<div class="card">
+  {% if demo_mode %}
+  <div class="dropzone dropzone-locked" id="statement-upload-locked">
+    <div class="dropzone-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    </div>
+    <div class="dropzone-title">Statement uploads are disabled in the public demo</div>
+    <p class="dropzone-desc">To protect your financial privacy, real bank statements can&rsquo;t be uploaded to this shared demo. Create your own private account (with 2FA) to upload and sort your statements securely.</p>
+  </div>
+  {% else %}
+  <form method="post" enctype="multipart/form-data" id="statement-upload-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="dropzone" id="statement-dropzone">
+      <div class="dropzone-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <div class="dropzone-title">Drop statements here or choose files</div>
+      <p class="dropzone-desc">Upload one or more bank statements (PDF, XLSX or CSV). PDFs are scanned for transactions <i>and</i> summary details like balances, interest and APY.</p>
+      <div class="form-row" style="justify-content:center;margin-top:0.25rem">
+        <input type="file" name="file" multiple accept=".pdf,.xlsx,.xlsm,.csv" id="statement-file-input">
+        <button type="submit" id="sort-purchases-btn">Sort my purchases</button>
+      </div>
+      <div class="dropzone-files" aria-live="polite"></div>
+    </div>
+  </form>
+  <script>
+  (function() {
+    const form = document.getElementById('statement-upload-form');
+    const btn = document.getElementById('sort-purchases-btn');
+    if (form && btn) {
+      form.addEventListener('submit', () => {
+        if (window.Meridian) window.Meridian.setLoading(btn, true, 'Scanning & encrypting…');
+      });
+    }
+  })();
+  </script>
+  <div class="upload-privacy" id="upload-privacy-note" role="note">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+    <div>
+      <strong>Your data stays private:</strong> Statements are stored <strong>locally on your device</strong> and encrypted at rest. No bank login required, no ads or trackers, and your financial data is never shared or sold.
+    </div>
+  </div>
+  {% if not has_2fa %}
+  <div class="upload-privacy upload-privacy-demo" id="upload-2fa-recommend" role="note" style="justify-content:space-between;align-items:center;flex-wrap:wrap">
+    <div style="display:flex;align-items:flex-start;gap:0.65rem;flex:1;min-width:220px">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      <div>
+        <strong>2FA strongly recommended:</strong> Protect your uploaded bank statements with two-factor authentication before uploading. Not required, but recommended for real statements.
+      </div>
+    </div>
+    <a href="{{ url_for('account') }}" class="btn" style="flex-shrink:0;font-size:0.82rem;padding:0.4rem 0.75rem">Enable 2FA →</a>
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+
+{% if recent %}
+<div class="card">
+  <h2>Recent uploads <span class="badge">{{ recent|length }}</span></h2>
+  {% for sid, n, c in recent %}
+  <a href="{{ url_for('report', sid=sid) }}" class="list-row" id="recent-{{ sid[:8] }}">
+    <span class="list-row-left">
+      <span class="file-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      </span>
+      <span class="list-row-title">{{ n }}</span>
+    </span>
+    <span style="display:flex;align-items:center;gap:0.65rem;flex-shrink:0">
+      <span class="badge tabular">{{ c }} transactions</span>
+      <span class="mut">→</span>
+    </span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

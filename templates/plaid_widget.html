@@ -1,0 +1,153 @@
+{% if plaid_enabled %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem">
+    <div>
+      <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+        <strong style="font-size:0.98rem">Live Bank Sync (Plaid)</strong>
+        {% if plaid_creds.configured %}
+          <span class="badge {{ 'prod' if plaid_creds.env == 'production' else 'live' }}">{{ plaid_creds.env|capitalize }}</span>
+        {% else %}
+          <span class="badge warn">Not configured</span>
+        {% endif %}
+      </div>
+      <div class="mut" style="font-size:0.84rem;margin-top:0.15rem">Connect checking, savings, credit cards, loans &amp; investments. Refreshes only when you click.</div>
+    </div>
+
+    {% if plaid_creds.configured %}
+    <div class="form-row">
+      <button type="button" id="plaid-connect-all" onclick="startPlaidLink('all','')">Connect bank / card</button>
+      <button type="button" class="sec" id="plaid-connect-inv" onclick="startPlaidLink('investments','')">Investment-only</button>
+      {% if plaid_items %}
+      <form method="post" action="/plaid/refresh" style="margin:0" onsubmit="if(window.Meridian)window.Meridian.setLoading(document.getElementById('plaid-refresh-btn'),true,'Syncing…')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="sec" id="plaid-refresh-btn">Refresh now</button>
+      </form>
+      {% endif %}
+    </div>
+    {% else %}
+    <a href="/account" class="btn" id="plaid-setup-link">Set up Plaid keys →</a>
+    {% endif %}
+  </div>
+  <div id="plaid-msg" class="mut" style="margin-top:0.5rem;font-size:0.86rem"></div>
+
+  {% if plaid_items %}
+  <div class="table-scroll" style="margin-top:0.75rem">
+    <table>
+      <thead>
+        <tr><th>Institution</th><th>Last synced</th><th>Status</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        {% for it in plaid_items %}
+        <tr>
+          <td><strong>{{ it.institution }}</strong></td>
+          <td class="mut tabular">{{ it.last_synced or 'Not yet' }}</td>
+          <td>
+            {% if it.needs_reauth %}
+              <span class="badge warn">Login expired</span>
+            {% elif it.error %}
+              <span class="badge warn" title="{{ it.error }}">Error</span>
+            {% else %}
+              <span class="badge live">Synced</span>
+            {% endif %}
+            {% if it.error %}<div class="mut" style="font-size:0.76rem;margin-top:0.15rem">{{ it.error }}</div>{% endif %}
+          </td>
+          <td style="white-space:nowrap">
+            <div class="form-row" style="gap:0.4rem">
+              <button type="button" class="{{ 'warn' if it.needs_reauth else 'sec' }} sm" onclick="startPlaidLink('all','{{ it.item_id }}')">Reconnect</button>
+              <form method="post" action="/plaid/disconnect/{{ it.item_id }}" class="plaid-disconnect-form" data-inst="{{ it.institution }}" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="danger sm">Disconnect</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <script>
+  document.querySelectorAll('.plaid-disconnect-form').forEach((f) => {
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const inst = f.dataset.inst || 'this institution';
+      const ok = window.Meridian
+        ? await window.Meridian.confirmModal({
+            title: `Disconnect ${inst}?`,
+            body: 'Plaid Trial plans limit you to 10 lifetime connections even if disconnected. Use Reconnect if your login expired.',
+            confirmLabel: 'Disconnect',
+            danger: true
+          })
+        : window.confirm(`Disconnect ${inst}?`);
+      if (ok) f.submit();
+    });
+  });
+  </script>
+  {% endif %}
+</div>
+
+{% if plaid_creds.configured %}
+<script>
+const _plaidCsrf = {{ csrf_token()|tojson }};
+function _setPlaidMsg(msg, isErr) {
+  const el = document.getElementById('plaid-msg');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = isErr ? 'neg' : 'mut';
+}
+function _loadPlaidScript() {
+  if (window.Plaid) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.plaid.com/link/v2/stable/link-initialize.js';
+    s.onload = () => window.Plaid ? resolve() : reject(new Error('Plaid Link failed to initialize.'));
+    s.onerror = () => reject(new Error('Could not load Plaid Link script (check internet connection or ad blocker).'));
+    document.head.appendChild(s);
+  });
+}
+async function startPlaidLink(mode, itemId) {
+  try {
+    _setPlaidMsg('Preparing secure Plaid Link…', false);
+    await _loadPlaidScript();
+    const res = await fetch('/plaid/link-token', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRF-Token': _plaidCsrf},
+      body: JSON.stringify({mode, item_id: itemId || ''}),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.link_token) {
+      throw new Error(data.error || 'Failed to create Plaid Link token.');
+    }
+    localStorage.setItem('plaid_link_token', data.link_token);
+    if (itemId) localStorage.setItem('plaid_item_id', itemId);
+    else localStorage.removeItem('plaid_item_id');
+
+    const handler = window.Plaid.create({
+      token: data.link_token,
+      onSuccess: async (public_token, metadata) => {
+        _setPlaidMsg('Syncing accounts and transactions…', false);
+        const ex = await fetch('/plaid/exchange', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': _plaidCsrf},
+          body: JSON.stringify({
+            public_token,
+            institution: metadata ? metadata.institution : {},
+            item_id: itemId || '',
+          }),
+        });
+        const exData = await ex.json();
+        if (!ex.ok) throw new Error(exData.error || 'Failed to link account.');
+        window.location.reload();
+      },
+      onExit: (err) => {
+        if (err) _setPlaidMsg(err.display_message || err.error_message || 'Plaid Link exited with an error.', true);
+        else _setPlaidMsg('', false);
+      },
+    });
+    handler.open();
+  } catch (e) {
+    _setPlaidMsg(e.message || String(e), true);
+  }
+}
+</script>
+{% endif %}
+{% endif %}

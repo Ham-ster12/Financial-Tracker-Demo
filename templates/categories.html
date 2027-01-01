@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}Categories — Meridian{% endblock %}
+{% block page_title %}Categories{% endblock %}
+{% block body %}
+{% set empty_count = rows | selectattr('count', 'equalto', 0) | list | length %}
+<div class="card">
+  <h2>Merge categories <span class="mut" style="font-size:0.8rem">tap the categories you want to combine, then pick or type the name to keep.</span></h2>
+  <form method="post" action="/categories/merge" id="merge-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="cat-picker-bar">
+      <input type="search" id="cat-search" placeholder="Search categories…" oninput="filterCategories()" aria-label="Search categories">
+      <div class="cat-picker-meta">
+        <span id="cat-sel-count" class="badge tabular" style="display:none">0 selected</span>
+        <button type="button" class="sec sm" id="cat-clear-btn" onclick="clearCatSelection()" style="display:none">Clear</button>
+        {% if empty_count %}
+        <button type="button" class="sec sm" id="cat-show-empty" onclick="toggleEmptyCategories()" data-count="{{ empty_count }}" aria-expanded="false">Show empty ({{ empty_count }})</button>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="cat-select-grid" id="cat-select-grid">
+      {% for r in rows %}
+      <label class="cat-select-pill" data-cat-name="{{ r.name|lower }}" data-empty="{{ '1' if r.count == 0 else '0' }}" {% if r.count == 0 %}style="display:none"{% endif %}>
+        <input type="checkbox" name="src" value="{{ r.name }}" onchange="onCatToggle(this)">
+        <span class="cat-pill-body">
+          <span class="cat-pill-name">{{ r.name }}</span>
+          <span class="cat-pill-meta tabular">{{ r.count }} tx{% if r.spend %} · ${{ '%.0f'|format(r.spend) }}{% endif %}</span>
+        </span>
+      </label>
+      {% endfor %}
+    </div>
+
+    <div class="merge-actions">
+      <select name="dst" aria-label="Merge into"><option value="">Merge into…</option>{% for n in names %}<option>{{ n }}</option>{% endfor %}</select>
+      <span class="mut merge-or">or new name</span>
+      <input name="new" placeholder="e.g. Bills & Subscriptions" id="merge-new">
+      <button type="submit" id="merge-btn" disabled>Merge selected</button>
+    </div>
+    <p class="mut" style="margin:0.65rem 0 0;font-size:0.82rem">Existing transactions, budgets, and future uploads all follow. Removing a category simply merges it into another one.</p>
+  </form>
+</div>
+
+{% if suggestions %}
+<div class="card">
+  <h2>Suggested simplifications <span class="mut" style="font-size:0.8rem">uncheck any you don't want</span></h2>
+  <form method="post" action="/categories/suggest">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="chip-grid" style="margin-bottom:0.8rem">
+      {% for s, d in suggestions %}
+      <label class="chip-check"><input type="checkbox" name="pair" value="{{ s }}|{{ d }}" checked> <span>{{ s }} → {{ d }}</span></label>
+      {% endfor %}
+    </div>
+    <button type="submit" id="apply-suggestions">Apply</button>
+  </form>
+</div>
+{% endif %}
+
+{% if auto_tx %}
+<div class="card">
+  <h2>Auto-detected transfers <span class="mut" style="font-size:0.8rem">excluded from income &amp; spending. Undo any that are wrong.</span></h2>
+  <div class="table-wrap"><table>
+    <tr><th>Date</th><th>Description</th><th>Amount</th><th>Why</th><th></th></tr>
+    {% for r in auto_tx[:50] %}
+    <tr><td>{{ r.date }}</td><td>{{ r.description }}</td><td class="tabular">{{ '%.2f'|format(r.amount) }}</td><td class="mut">{{ r.auto_transfer }}</td>
+    <td><form method="post" action="/categories/unpair" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="sid" value="{{ r.sid }}"><input type="hidden" name="i" value="{{ r.i }}"><button type="submit" class="sec">Undo</button></form></td></tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Add a category</h2>
+  <form method="post" action="/categories/add" class="form-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input name="name" placeholder="New category name" required>
+    <button type="submit">Add</button>
+  </form>
+</div>
+
+<script>
+let showEmpty = false;
+
+function onCatToggle(input) {
+  input.closest('.cat-select-pill').classList.toggle('is-selected', input.checked);
+  updateSelectionUI();
+}
+
+function updateSelectionUI() {
+  const checked = document.querySelectorAll('#cat-select-grid input[name="src"]:checked').length;
+  const countEl = document.getElementById('cat-sel-count');
+  const clearBtn = document.getElementById('cat-clear-btn');
+  const mergeBtn = document.getElementById('merge-btn');
+  countEl.style.display = checked ? '' : 'none';
+  countEl.textContent = checked + ' selected';
+  clearBtn.style.display = checked ? '' : 'none';
+  mergeBtn.disabled = checked === 0;
+  mergeBtn.textContent = checked ? `Merge ${checked} selected` : 'Merge selected';
+}
+
+function clearCatSelection() {
+  document.querySelectorAll('#cat-select-grid input[name="src"]').forEach(cb => {
+    cb.checked = false;
+    cb.closest('.cat-select-pill').classList.remove('is-selected');
+  });
+  updateSelectionUI();
+}
+
+function toggleEmptyCategories() {
+  showEmpty = !showEmpty;
+  const btn = document.getElementById('cat-show-empty');
+  if (btn) {
+    const n = btn.dataset.count;
+    btn.setAttribute('aria-expanded', showEmpty ? 'true' : 'false');
+    btn.textContent = showEmpty ? 'Hide empty' : `Show empty (${n})`;
+  }
+  filterCategories();
+}
+
+function filterCategories() {
+  const q = (document.getElementById('cat-search').value || '').trim().toLowerCase();
+  document.querySelectorAll('#cat-select-grid .cat-select-pill').forEach(pill => {
+    const isEmpty = pill.dataset.empty === '1';
+    const isChecked = pill.querySelector('input').checked;
+    const matches = !q || pill.dataset.catName.includes(q);
+    // Keep checked pills visible so users never accidentally submit hidden selections.
+    const visible = matches && (showEmpty || !isEmpty || isChecked || Boolean(q));
+    pill.style.display = visible ? '' : 'none';
+  });
+}
+
+document.getElementById('merge-form')?.addEventListener('submit', async (e) => {
+  const form = e.currentTarget;
+  const checked = Array.from(form.querySelectorAll('input[name="src"]:checked')).map(c => c.value);
+  const dst = (form.querySelector('input[name="new"]')?.value || form.querySelector('select[name="dst"]')?.value || '').trim();
+  if (!checked.length || !dst) return;
+  if (form.dataset.confirmed === '1') return;
+  e.preventDefault();
+  const ok = window.Meridian
+    ? await window.Meridian.confirmModal({
+        title: `Merge ${checked.length} categor${checked.length === 1 ? 'y' : 'ies'} into "${dst}"?`,
+        body: `Selected: ${checked.join(', ')}. All matching transactions, rules, and budgets will update to ${dst}.`,
+        confirmLabel: 'Merge categories'
+      })
+    : true;
+  if (ok) {
+    form.dataset.confirmed = '1';
+    if (window.Meridian) window.Meridian.setLoading(document.getElementById('merge-btn'), true, 'Merging…');
+    form.submit();
+  }
+});
+
+updateSelectionUI();
+</script>
+{% endblock %}

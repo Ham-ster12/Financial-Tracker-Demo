@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Site Metrics — Meridian{% endblock %}
+{% block page_title %}Anonymous Site Metrics{% endblock %}
+{% block body %}
+<div class="card">
+  <h2>Event counts <span class="mut" style="font-size:0.8rem">cookie-free, zero personal data · today ({{ today }}) vs all-time</span></h2>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>Event</th><th class="num-col">Today</th><th class="num-col">All-time</th></tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><code>{{ r.event }}</code></td>
+          <td class="num-col tabular">{{ r.today }}</td>
+          <td class="num-col tabular"><strong>{{ r.total }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
